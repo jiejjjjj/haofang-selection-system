@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>肇庆市“好房子”项目在线选房与户型智能评估系统</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ============================== 顶部导航 ============================== -->
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">好</div>
+    <div class="brand-txt">
+      <h1>肇庆市“好房子”项目</h1>
+      <p>在线选房与户型智能评估系统</p>
+    </div>
+  </div>
+  <nav class="nav" id="nav">
+    <a class="nav-item active" data-view="home">首页</a>
+    <a class="nav-item" data-view="projects">楼盘房源</a>
+    <a class="nav-item" data-view="pick">在线选房</a>
+    <a class="nav-item" data-view="evaluate">户型智能评估</a>
+    <a class="nav-item" data-view="advisor">智能选房顾问</a>
+    <a class="nav-item" data-view="compare">户型对比</a>
+    <a class="nav-item" data-view="appointment">预约看房</a>
+    <a class="nav-item" data-view="favorites">我的收藏</a>
+    <a class="nav-item" data-view="admin">后台管理</a>
+  </nav>
+  <div class="topbar-right">
+    <span class="badge-ver" id="verBadge">v1.0.0</span>
+  </div>
+</header>
+
+<main id="app">
+
+  <!-- ============================== 首页 ============================== -->
+  <section class="view active" id="view-home">
+    <div class="hero">
+      <div class="hero-inner">
+        <h2>让每一平方米都值得</h2>
+        <p>基于可解释的规则引擎，对肇庆市“好房子”示范项目的每一套房源进行六维度量化评估，
+           并结合你的家庭结构与预算，给出可追溯的选房建议。</p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" data-goto="advisor">开始智能选房</button>
+          <button class="btn btn-ghost" data-goto="projects">浏览楼盘房源</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="stat-grid" id="homeStats"></div>
+
+    <div class="panel-grid two">
+      <div class="panel">
+        <h3 class="panel-title">各维度平均得分</h3>
+        <div class="chart-bars" id="dimChart"></div>
+      </div>
+      <div class="panel">
+        <h3 class="panel-title">户型质量等级分布</h3>
+        <div class="chart-donut-wrap">
+          <canvas id="gradeDonut" width="220" height="220"></canvas>
+          <div class="donut-legend" id="gradeLegend"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel-grid two">
+      <div class="panel">
+        <h3 class="panel-title">户型评分排行榜 <span class="hint">使用自研排序算法</span></h3>
+        <div class="algo-picker">
+          <label>排序算法</label>
+          <select id="rankAlgo"></select>
+          <button class="btn btn-sm" id="rankRefresh">重新排序</button>
+          <span class="algo-time" id="rankTime"></span>
+        </div>
+        <div id="rankList" class="rank-list"></div>
+      </div>
+      <div class="panel">
+        <h3 class="panel-title">区域均价与面积分布</h3>
+        <div class="chart-bars" id="districtChart"></div>
+        <h3 class="panel-title mt">户型面积段分布</h3>
+        <div class="chart-bars" id="areaChart"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== 楼盘房源 ============================== -->
+  <section class="view" id="view-projects">
+    <div class="section-head">
+      <h2>楼盘房源</h2>
+      <p>浏览肇庆市“好房子”示范项目的楼盘信息，并按条件筛选具体房源。</p>
+    </div>
+
+    <div class="project-cards" id="projectCards"></div>
+
+    <div class="panel">
+      <h3 class="panel-title">房源筛选</h3>
+      <div class="filter-grid" id="unitFilter">
+        <div class="field"><label>楼盘</label><select id="fProject"><option value="">全部</option></select></div>
+        <div class="field"><label>楼栋</label><select id="fBuilding"><option value="">全部</option></select></div>
+        <div class="field"><label>户型</label><select id="fLayout"><option value="">全部</option></select></div>
+        <div class="field"><label>朝向</label><select id="fOrientation"><option value="">全部</option></select></div>
+        <div class="field"><label>室数</label><select id="fBedrooms"><option value="">全部</option></select></div>
+        <div class="field"><label>总价下限（万）</label><input type="number" id="fPriceMin" placeholder="例如 60"></div>
+        <div class="field"><label>总价上限（万）</label><input type="number" id="fPriceMax" placeholder="例如 150"></div>
+        <div class="field"><label>面积下限（㎡）</label><input type="number" id="fAreaMin" placeholder="例如 70"></div>
+        <div class="field"><label>面积上限（㎡）</label><input type="number" id="fAreaMax" placeholder="例如 140"></div>
+        <div class="field"><label>状态</label><select id="fStatus"><option value="">全部</option></select></div>
+        <div class="field"><label>排序字段</label>
+          <select id="fSortBy">
+            <option value="score">户型评估得分</option>
+            <option value="price">总价</option>
+            <option value="unit_price">单价</option>
+            <option value="area">建筑面积</option>
+            <option value="floor">楼层</option>
+            <option value="bedrooms">室数</option>
+            <option value="efficiency">得房率</option>
+          </select>
+        </div>
+        <div class="field"><label>排序方向</label>
+          <select id="fOrder"><option value="desc">从高到低</option><option value="asc">从低到高</option></select>
+        </div>
+        <div class="field"><label>排序算法</label><select id="fAlgorithm"></select></div>
+        <div class="field"><label>关键字</label><input type="text" id="fKeyword" placeholder="楼栋/房号/户型"></div>
+      </div>
+      <div class="filter-actions">
+        <button class="btn btn-primary" id="btnSearch">查询</button>
+        <button class="btn btn-ghost" id="btnReset">重置</button>
+        <label class="check"><input type="checkbox" id="fCompareMode"> 对比模式（勾选最多 4 个户型）</label>
+        <button class="btn btn-sm" id="btnGoCompare" style="display:none">去对比</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="result-head">
+        <h3 class="panel-title">查询结果 <span class="count" id="unitCount">0</span></h3>
+        <span class="algo-hint" id="unitAlgoHint"></span>
+      </div>
+      <div id="unitList" class="unit-grid"></div>
+      <div class="pager" id="unitPager"></div>
+    </div>
+  </section>
+
+  <!-- ============================== 在线选房 ============================== -->
+  <section class="view" id="view-pick">
+    <div class="section-head">
+      <h2>在线选房</h2>
+      <p>按楼栋与楼层查看房源去化情况，绿色为可选房源，灰色为已售或锁定。</p>
+    </div>
+    <div class="panel">
+      <div class="pick-toolbar">
+        <div class="field"><label>楼盘</label><select id="pickProject"></select></div>
+        <div class="field"><label>楼栋</label><select id="pickBuilding"></select></div>
+        <div class="legend">
+          <span class="lg"><i style="background:#2e7d32"></i>在售</span>
+          <span class="lg"><i style="background:#ef6c00"></i>已认购</span>
+          <span class="lg"><i style="background:#c62828"></i>已签约</span>
+          <span class="lg"><i style="background:#90a4ae"></i>锁定</span>
+        </div>
+        <span class="pick-stats" id="pickStats"></span>
+      </div>
+      <div class="building-view" id="buildingView"></div>
+    </div>
+  </section>
+
+  <!-- ============================== 户型智能评估 ============================== -->
+  <section class="view" id="view-evaluate">
+    <div class="section-head">
+      <h2>户型智能评估</h2>
+      <p>对户型进行采光、通风、动线、得房率、功能完备度、朝向六维度量化打分，并给出可解释的评分理由。</p>
+    </div>
+
+    <div class="panel-grid side">
+      <div class="panel">
+        <h3 class="panel-title">选择户型</h3>
+        <div class="field"><label>楼盘</label><select id="evProject"><option value="">全部楼盘</option></select></div>
+        <div class="layout-pick-list" id="evLayoutList"></div>
+      </div>
+
+      <div class="panel" id="evResult">
+        <div class="empty-tip">请从左侧选择一个户型查看评估结果</div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3 class="panel-title">评估规则配置 <span class="hint">拖动滑块调整权重，实时重新计算</span></h3>
+      <div class="weights-grid" id="evWeights"></div>
+      <div class="filter-actions">
+        <button class="btn btn-primary" id="btnApplyWeights">应用权重并重新评估</button>
+        <button class="btn btn-ghost" id="btnResetWeights">恢复默认权重</button>
+        <span class="hint" id="weightSum"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== 智能选房顾问 ============================== -->
+  <section class="view" id="view-advisor">
+    <div class="section-head">
+      <h2>智能选房顾问</h2>
+      <p>输入家庭结构、预算与偏好，系统在全部在售房源中计算推荐得分并给出 Top-N 清单与选购建议。</p>
+    </div>
+
+    <div class="panel">
+      <div class="advisor-form" id="advisorForm">
+        <div class="field"><label>家庭结构</label><select id="adFamily"></select></div>
+        <div class="field"><label>预算下限（万元）</label><input type="number" id="adBudgetMin" value="80"></div>
+        <div class="field"><label>预算上限（万元）</label><input type="number" id="adBudgetMax" value="130"></div>
+        <div class="field"><label>偏好朝向</label><select id="adOrientation"></select></div>
+        <div class="field"><label>楼层偏好</label><select id="adFloor"></select></div>
+        <div class="field"><label>最少卧室数</label><select id="adBedrooms"></select></div>
+        <div class="field"><label>推荐数量</label><select id="adTopN">
+          <option value="3">Top 3</option><option value="6" selected>Top 6</option><option value="10">Top 10</option>
+        </select></div>
+        <div class="field field-btn"><label>&nbsp;</label><button class="btn btn-primary" id="btnAdvisor">生成推荐方案</button></div>
+      </div>
+
+      <h3 class="panel-title mt">推荐权重配置 <span class="hint">调整后再次生成即可生效</span></h3>
+      <div class="weights-grid" id="adWeights"></div>
+    </div>
+
+    <div id="advisorResult"></div>
+  </section>
+
+  <!-- ============================== 户型对比 ============================== -->
+  <section class="view" id="view-compare">
+    <div class="section-head">
+      <h2>户型对比报告</h2>
+      <p>最多同时对比 4 个户型，输出分维度对比表与结构化选房建议。</p>
+    </div>
+    <div class="panel">
+      <div class="compare-picker" id="comparePicker"></div>
+      <div class="filter-actions">
+        <button class="btn btn-primary" id="btnCompare">生成对比报告</button>
+        <button class="btn btn-ghost" id="btnClearCompare">清空选择</button>
+        <button class="btn btn-ghost" id="btnExportCompare">导出报告（TXT）</button>
+        <span class="hint" id="compareHint"></span>
+      </div>
+    </div>
+    <div id="compareResult"></div>
+  </section>
+
+  <!-- ============================== 预约看房 ============================== -->
+  <section class="view" id="view-appointment">
+    <div class="section-head">
+      <h2>预约看房</h2>
+      <p>在线预约实地看房，提交后由置业顾问确认，状态变更会同步到你的预约记录。</p>
+    </div>
+
+    <div class="panel-grid two">
+      <div class="panel">
+        <h3 class="panel-title">提交预约</h3>
+        <div class="form-col">
+          <div class="field"><label>选择房源</label><select id="apUnit"></select></div>
+          <div class="field"><label>看房人姓名</label><input type="text" id="apName" placeholder="请输入真实姓名"></div>
+          <div class="field"><label>手机号码</label><input type="text" id="apPhone" placeholder="11 位手机号"></div>
+          <div class="field"><label>看房时间</label><input type="datetime-local" id="apTime"></div>
+          <div class="field"><label>备注</label><textarea id="apRemark" rows="3" placeholder="例如：希望了解学区配套、关注采光情况"></textarea></div>
+          <button class="btn btn-primary" id="btnAppointment">提交预约申请</button>
+          <div class="form-msg" id="apMsg"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h3 class="panel-title">我的预约记录</h3>
+        <div class="filter-actions">
+          <select id="apFilter">
+            <option value="">全部状态</option>
+            <option value="待确认">待确认</option>
+            <option value="已确认">已确认</option>
+            <option value="已完成">已完成</option>
+            <option value="已取消">已取消</option>
+          </select>
+        </div>
+        <div id="apList" class="appt-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== 我的收藏 ============================== -->
+  <section class="view" id="view-favorites">
+    <div class="section-head">
+      <h2>我的收藏</h2>
+      <p>收藏感兴趣的房源，随时回到这里横向比较。</p>
+    </div>
+    <div class="panel">
+      <div id="favList" class="unit-grid"></div>
+    </div>
+  </section>
+
+  <!-- ============================== 后台管理 ============================== -->
+  <section class="view" id="view-admin">
+    <div class="section-head">
+      <h2>后台管理</h2>
+      <p>房源与预约的统一管理视图，含去化统计与预约趋势。</p>
+    </div>
+
+    <div class="stat-grid" id="adminStats"></div>
+
+    <div class="panel-grid two">
+      <div class="panel">
+        <h3 class="panel-title">房源状态分布</h3>
+        <div class="chart-bars" id="adminStatusChart"></div>
+        <h3 class="panel-title mt">最近预约</h3>
+        <div id="adminRecent" class="appt-list compact"></div>
+      </div>
+      <div class="panel">
+        <h3 class="panel-title">预约趋势</h3>
+        <div class="chart-bars" id="adminTimeline"></div>
+        <h3 class="panel-title mt">预约处理</h3>
+        <div class="filter-actions">
+          <select id="adminApFilter">
+            <option value="">全部状态</option>
+            <option value="待确认">待确认</option>
+            <option value="已确认">已确认</option>
+            <option value="已完成">已完成</option>
+            <option value="已取消">已取消</option>
+          </select>
+          <button class="btn btn-sm" id="btnAdminRefresh">刷新</button>
+          <button class="btn btn-sm btn-danger" id="btnReseed">重置演示数据</button>
+        </div>
+        <div id="adminApptList" class="appt-list compact"></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<!-- ============================== 弹层 ============================== -->
+<div class="modal-mask" id="modalMask">
+  <div class="modal" id="modalBox">
+    <div class="modal-head">
+      <h3 id="modalTitle">详情</h3>
+      <button class="modal-close" id="modalClose">&times;</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
