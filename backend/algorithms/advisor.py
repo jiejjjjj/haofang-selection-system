@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 
 from backend import config as C
 from backend.models.entities import Building, Layout, Unit, UserProfile
-from backend.services.evaluator import LayoutEvaluator, _clamp, _lerp_score
+from backend.algorithms.evaluator import LayoutEvaluator, _clamp, _lerp_score
 
 def normalize_advisor_weights(weights: Optional[Dict[str, float]] = None) -> Dict[str, float]:
     """归一化顾问推荐权重。"""
