@@ -18,4 +18,4 @@ jobs:
         with:
           node-version: "22"
       - name: Check frontend imports
-        run: node --experimental-default-type=module -e "globalThis.document={addEventListener(){}}; globalThis.window={}; await import('./frontend/js/app.js')"
+        run: node --input-type=module -e "globalThis.document={addEventListener(){}}; globalThis.window={}; await import('./frontend/js/app.js')"
