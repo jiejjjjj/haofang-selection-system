@@ -1,0 +1,29 @@
+/* ============================== 对比 ============================== */
+.compare-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.cmp-card {
+  border: 1px solid var(--c-border); border-radius: var(--radius-sm);
+  padding: 10px 12px; cursor: pointer; transition: all .15s; background: #fff;
+}
+.cmp-card:hover { border-color: var(--c-primary); }
+.cmp-card.on { border-color: var(--c-primary); background: var(--c-primary-light); box-shadow: 0 0 0 2px rgba(15,107,92,.12); }
+.cmp-card .cc-name { font-size: 13px; font-weight: 600; margin-bottom: 4px; line-height: 1.4; }
+.cmp-card .cc-meta { font-size: 11.5px; color: var(--t-mute); display: flex; justify-content: space-between; }
+
+.cmp-table-wrap { overflow-x: auto; }
+table.cmp-table { border-collapse: collapse; width: 100%; font-size: 13px; min-width: 560px; }
+table.cmp-table th, table.cmp-table td {
+  border: 1px solid var(--c-border); padding: 9px 12px; text-align: center;
+}
+table.cmp-table thead th { background: #f6faf9; font-weight: 700; font-size: 12.5px; }
+table.cmp-table thead th:first-child, table.cmp-table td:first-child {
+  text-align: left; background: #fafcfb; font-weight: 600; font-size: 12.5px; width: 130px;
+}
+table.cmp-table td.best { background: #e8f5e9; color: var(--c-ok); font-weight: 700; }
+table.cmp-table tbody tr:hover td { background: #f6faf9; }
+table.cmp-table tbody tr:hover td.best { background: #d7edda; }
+
+.report-text {
+  white-space: pre-wrap; font-size: 13px; line-height: 1.95; color: var(--t-main);
+  background: #fafcfb; border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm); padding: 16px 20px; margin-top: 16px;
+}

@@ -1,0 +1,39 @@
+/* =====================================================================
+   肇庆市“好房子”项目在线选房与户型智能评估系统 —— 样式表
+   配色以浅色专业风为主，主色取"好房子"品牌感的深青绿。
+   ===================================================================== */
+
+:root {
+  --c-primary: #0f6b5c;
+  --c-primary-dark: #0a4f44;
+  --c-primary-light: #e6f2f0;
+  --c-accent: #c62828;
+  --c-warn: #ef6c00;
+  --c-ok: #2e7d32;
+  --c-info: #1565c0;
+
+  --c-bg: #f2f5f4;
+  --c-surface: #ffffff;
+  --c-border: #dfe6e4;
+  --c-border-strong: #c3cfcc;
+
+  --t-main: #1c2a28;
+  --t-sub: #5c706c;
+  --t-mute: #8a9c98;
+
+  --radius: 10px;
+  --radius-sm: 6px;
+  --shadow: 0 1px 3px rgba(16, 40, 36, .06), 0 6px 18px rgba(16, 40, 36, .05);
+  --shadow-lg: 0 12px 40px rgba(16, 40, 36, .16);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Source Han Sans SC", sans-serif;
+  background: var(--c-bg);
+  color: var(--t-main);
+  font-size: 14px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}

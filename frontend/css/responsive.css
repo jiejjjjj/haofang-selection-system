@@ -1,0 +1,13 @@
+@media (max-width: 1080px) {
+  .panel-grid.two, .panel-grid.side, .two-col { grid-template-columns: 1fr; }
+  .compare-picker { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+}
+@media (max-width: 760px) {
+  .topbar { flex-wrap: wrap; height: auto; padding: 10px 14px; gap: 10px; }
+  .nav { order: 3; width: 100%; }
+  main { padding: 14px 14px 50px; }
+  .hero-inner { padding: 26px 22px; }
+  .hero h2 { font-size: 21px; }
+  .unit-grid { grid-template-columns: 1fr; }
+  .ev-summary { grid-template-columns: 1fr; }
+}
