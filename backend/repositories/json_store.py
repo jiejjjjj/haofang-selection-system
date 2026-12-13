@@ -11,6 +11,7 @@ import tempfile
 from pathlib import Path
 from typing import Dict, List, Type
 
+from backend.repositories.base import Collection
 from backend.models.entities import (
     Appointment,
     Building,
@@ -93,8 +94,27 @@ class JsonStore:
         return True
 
 
+class UnitRepository(JsonStore):
+    def in_building(self, building_id):
+        return [unit for unit in self.load_all() if unit.building_id == building_id]
+
+
+class AppointmentRepository(JsonStore):
+    def by_status(self, status=None):
+        return [a for a in self.load_all() if not status or a.status == status]
+
+
+class FavoriteRepository(JsonStore):
+    def for_owner(self, owner):
+        return [f for f in self.load_all() if f.owner == owner]
+
+
 class Repository:
     """仓储集合：一次性构造全部业务仓储，供 Service 层注入使用。"""
+
+    projects: Collection[Project]
+    buildings: Collection[Building]
+    layouts: Collection[Layout]
 
     def __init__(self, conf=None):
         from backend import config as C
@@ -103,9 +123,17 @@ class Repository:
         self.projects = JsonStore(conf.DATA_DIR / "projects.json", Project)
         self.buildings = JsonStore(conf.BUILDINGS_FILE, Building)
         self.layouts = JsonStore(conf.LAYOUTS_FILE, Layout)
-        self.units = JsonStore(conf.UNITS_FILE, Unit)
-        self.appointments = JsonStore(conf.APPOINTMENTS_FILE, Appointment)
-        self.favorites = JsonStore(conf.FAVORITES_FILE, Favorite)
+        self.units = UnitRepository(conf.UNITS_FILE, Unit)
+        self.appointments = AppointmentRepository(conf.APPOINTMENTS_FILE, Appointment)
+        self.favorites = FavoriteRepository(conf.FAVORITES_FILE, Favorite)
+
+    @classmethod
+    def at(cls, directory: Path):
+        """为测试或独立演示创建隔离的数据目录。"""
+        from types import SimpleNamespace
+        files = {name.upper() + "_FILE": directory / (name + ".json")
+                 for name in ("buildings", "layouts", "units", "appointments", "favorites")}
+        return cls(SimpleNamespace(DATA_DIR=directory, **files))
 
     def warm_up(self) -> Dict[str, int]:
         """启动自检：确保各数据文件存在。返回各集合条数。"""

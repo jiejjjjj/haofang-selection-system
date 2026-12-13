@@ -13,8 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from backend import config as C
 from backend.seed import build_seed_data
-from backend.services.evaluator import LayoutEvaluator
-from backend.services.sort_bench import SortBench, bench_records
+from backend.algorithms.evaluator import LayoutEvaluator
+from backend.algorithms.sort_bench import SortBench, bench_records
 
 OUT = Path(__file__).resolve().parent.parent / "docs" / "benchmark_results.md"
 
@@ -48,7 +48,6 @@ def bench_evaluator():
     per_eval = (time.perf_counter() - t0) / (n_loop * len(layouts)) * 1000
 
     # 全量房源列表查询（含逐户型评估缓存 + 排序 + 分页）
-    from backend.services.haofang_service import HaoFangService
     rows = []
     for n in (100, 780):
         us = units[:n]

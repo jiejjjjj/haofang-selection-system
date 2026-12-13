@@ -2,8 +2,8 @@
 import unittest
 
 from backend.models.entities import Unit, UserProfile
-from backend.services.advisor import Advisor, fit_area, fit_budget, fit_floor, fit_orientation
-from backend.services.sort_bench import (
+from backend.algorithms.advisor import Advisor, fit_area, fit_budget, fit_floor, fit_orientation
+from backend.algorithms.sort_bench import (
     ALGORITHMS,
     bubble_sort,
     heap_sort,
