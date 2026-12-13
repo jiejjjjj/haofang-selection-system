@@ -83,6 +83,8 @@ class HttpTests(unittest.TestCase):
             self.request("/api/appointments", "POST", body, 400)
         self.request("/api/advisor/recommend", "POST", {"profile": [1]}, 400)
         self.request("/api/layouts/compare", "POST", {"layout_ids": [1]}, 400)
+        for profile in ({"min_bedrooms": 1.5}, {"budget_min": 200, "budget_max": 100}):
+            self.request("/api/advisor/recommend", "POST", {"profile": profile}, 400)
         self.request("/api/units/missing/evaluate", status=404)
         self.request("/api/unknown", status=404)
 

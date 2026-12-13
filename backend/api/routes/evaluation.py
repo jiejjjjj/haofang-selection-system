@@ -29,6 +29,12 @@ def advisor(service, params, query, body):
     for key in ("budget_min", "budget_max", "min_bedrooms"):
         if key in profile:
             profile[key] = number(profile[key], key)
+    bedrooms = profile.get("min_bedrooms", 0)
+    if bedrooms < 0 or int(bedrooms) != bedrooms:
+        raise InvalidRequest("min_bedrooms 必须为非负整数")
+    profile["min_bedrooms"] = int(bedrooms)
+    if profile.get("budget_min", 0) > profile.get("budget_max", 300):
+        raise InvalidRequest("预算下限不能高于上限")
     profile["weights"] = weights(profile.get("weights")) or {}
     return ok(service.evaluation.advise(profile, top_n=positive(body, "top_n", 6)))
 

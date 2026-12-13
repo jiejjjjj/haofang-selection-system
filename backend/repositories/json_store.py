@@ -5,13 +5,13 @@
 2. 所有读取均带容错：文件缺失 / 内容损坏时返回空集合，不让异常穿透到接口层；
 3. 写入采用"先写临时文件再原子替换"，避免进程中断导致数据文件损坏。
 """
-from backend.repositories.base import Collection
 import json
 import os
 import tempfile
 from pathlib import Path
 from typing import Dict, List, Type
 
+from backend.repositories.base import Collection
 from backend.models.entities import (
     Appointment,
     Building,

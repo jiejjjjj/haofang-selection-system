@@ -59,6 +59,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.close_connection = True
                 raise InvalidRequest("请求长度无效或超过 1 MiB")
             data = json.loads(self.rfile.read(length).decode("utf-8")) if length else {}
+        except InvalidRequest:
+            raise
         except (ValueError, RecursionError) as exc:
             self.close_connection = True
             raise InvalidRequest("无效的请求长度或 JSON") from exc
@@ -67,9 +69,9 @@ class Handler(BaseHTTPRequestHandler):
         return data
 
     def _dispatch(self):
-        parsed = urllib.parse.urlsplit(self.path)
-        path = urllib.parse.unquote(parsed.path)
         try:
+            parsed = urllib.parse.urlsplit(self.path)
+            path = urllib.parse.unquote(parsed.path)
             body = self._read_body()
             if path.startswith("/api/"):
                 values = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)

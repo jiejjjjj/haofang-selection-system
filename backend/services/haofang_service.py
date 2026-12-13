@@ -46,7 +46,7 @@ class HaoFangService:
         self.overview = self.statistics.overview
         self.dashboard = self.statistics.dashboard
 
-    def seed(self) -> Dict[str, Any]:
+    def seed(self) -> dict[str, int | bool]:
         """一键生成演示数据。"""
         from backend.seed import build_seed_data
         data = build_seed_data()
