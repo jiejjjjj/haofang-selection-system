@@ -1,0 +1,45 @@
+from backend import config as C
+from backend.algorithms.sort_bench import ALGORITHM_LABELS
+from backend.core.response import ok, fail, InvalidRequest
+from backend.core.validation import choice, positive, number
+
+SORT_FIELDS = ("score", "price", "unit_price", "area", "floor", "bedrooms", "efficiency")
+
+
+def units(service, params, query, body):
+    def num(key):
+        return number(query[key], key) if key in query else None
+
+    for field in ("area", "price"):
+        lo, hi = num(field + "_min"), num(field + "_max")
+        if lo is not None and hi is not None and lo > hi:
+            raise InvalidRequest(f"{field} 下限不能高于上限")
+
+    res = service.unit.list_units(
+        project_id=query.get("project_id") or None,
+        building_id=query.get("building_id") or None,
+        layout_id=query.get("layout_id") or None,
+        status=query.get("status") or None,
+        orientation=query.get("orientation") or None,
+        price_min=num("price_min"), price_max=num("price_max"),
+        area_min=num("area_min"), area_max=num("area_max"),
+        bedrooms=positive(query, "bedrooms", None) if "bedrooms" in query else None,
+        keyword=query.get("keyword") or None,
+        sort_by=choice(query, "sort_by", "score", SORT_FIELDS),
+        order=choice(query, "order", "desc", ("asc", "desc")),
+        algorithm=choice(query, "algorithm", C.DEFAULT_SORT_ALGORITHM, ALGORITHM_LABELS),
+        page=positive(query, "page", 1),
+        page_size=positive(query, "page_size", C.PAGE_SIZE),
+    )
+    return ok(res)
+
+
+def unit_detail(service, params, query, body):
+    d = service.unit.unit_detail(params["uid"])
+    return ok(d) if d else fail("房源不存在", 404)
+
+
+ROUTES = [
+    ("GET", r"/api/units", units),
+    ("GET", r"/api/units/(?P<uid>[\w\-]+)", unit_detail),
+]
