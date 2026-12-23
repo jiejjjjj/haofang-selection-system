@@ -24,3 +24,5 @@ desktop.ini
 *.log
 build/
 dist/
+
+/output/

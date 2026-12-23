@@ -11,7 +11,8 @@ import sys
 import webbrowser
 
 from backend import config as C
-from backend.api.server import SERVICE, serve
+from backend.api.server import serve
+from backend.services.haofang_service import HaoFangService
 
 
 def main(argv=None):
@@ -22,12 +23,13 @@ def main(argv=None):
     parser.add_argument("--no-browser", action="store_true", help="不自动打开浏览器")
     args = parser.parse_args(argv)
 
-    counts = SERVICE.repo.warm_up()
+    service = HaoFangService()
+    counts = service.repo.warm_up()
     if args.seed or counts["projects"] == 0:
         print("[初始化] 正在生成演示数据 ...")
-        print("[初始化]", SERVICE.seed())
+        print("[初始化]", service.seed())
 
-    httpd = serve(args.host, args.port)
+    httpd = serve(args.host, args.port, service=service)
     url = f"http://{args.host}:{args.port}/"
     if not args.no_browser:
         try:

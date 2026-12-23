@@ -2,7 +2,7 @@
 import unittest
 
 from backend.models.entities import Layout, Room
-from backend.services.evaluator import (
+from backend.algorithms.evaluator import (
     LayoutEvaluator,
     grade_of,
     normalize_weights,

@@ -5,41 +5,22 @@ from backend.api import server
 from backend.seed import build_seed_data
 
 
-class TestServiceIntegration(unittest.TestCase):
+class ServiceFixture(unittest.TestCase):
     """基于内存数据的端到端业务流测试。"""
 
     @classmethod
     def setUpClass(cls):
-        # 用独立的临时数据目录，避免污染真实数据
-        import tempfile
         from pathlib import Path
-        from backend import config as C
-        cls.tmp = tempfile.TemporaryDirectory()
-        import backend.config as cfg
-        cls._orig_data_dir = cfg.DATA_DIR
-        cls._orig_files = (cfg.UNITS_FILE, cfg.LAYOUTS_FILE, cfg.BUILDINGS_FILE,
-                           cfg.APPOINTMENTS_FILE, cfg.FAVORITES_FILE)
-        tmp = Path(cls.tmp.name)
-        cfg.DATA_DIR = tmp
-        cfg.UNITS_FILE = tmp / "units.json"
-        cfg.LAYOUTS_FILE = tmp / "layouts.json"
-        cfg.BUILDINGS_FILE = tmp / "buildings.json"
-        cfg.APPOINTMENTS_FILE = tmp / "appointments.json"
-        cfg.FAVORITES_FILE = tmp / "favorites.json"
-        # 重新构造独立服务与路由表
+        from tempfile import TemporaryDirectory
         from backend.repositories.json_store import Repository
         from backend.services.haofang_service import HaoFangService
-        cls.svc = HaoFangService(Repository(cfg))
+        tmp = TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.svc = HaoFangService(Repository.at(Path(tmp.name)))
         cls.svc.seed()
 
-    @classmethod
-    def tearDownClass(cls):
-        import backend.config as cfg
-        cfg.DATA_DIR = cls._orig_data_dir
-        cfg.UNITS_FILE, cfg.LAYOUTS_FILE, cfg.BUILDINGS_FILE, \
-            cfg.APPOINTMENTS_FILE, cfg.FAVORITES_FILE = cls._orig_files
-        cls.tmp.cleanup()
 
+class TestServiceIntegration(ServiceFixture):
     def test_seed_scale(self):
         self.assertGreater(len(self.svc.list_projects()), 0)
         res = self.svc.list_units(page_size=50)
@@ -119,32 +100,25 @@ class TestServiceIntegration(unittest.TestCase):
                          sum(ov["by_status"].values()))
 
 
-class TestApiRouting(unittest.TestCase):
+class TestApiRouting(ServiceFixture):
     """直接调用 HTTP 处理函数，验证路由与响应结构。"""
 
     @classmethod
     def setUpClass(cls):
-        TestServiceIntegration.setUpClass()
-        # 把全局 SERVICE 换成测试服务
-        cls._orig_service = server.SERVICE
-        server.SERVICE = TestServiceIntegration.svc
+        super().setUpClass()
+        cls.router = server.Router(cls.svc, server.MODULES)
 
-    @classmethod
-    def tearDownClass(cls):
-        server.SERVICE = cls._orig_service
-        TestServiceIntegration.tearDownClass()
-
-    def call(self, fn, params=None, query=None, body=None):
-        code, payload = fn(params or {}, query or {}, body or {})
-        return code, payload
+    def call(self, path, query=None, body=None):
+        return self.router.dispatch("POST" if body is not None else "GET",
+                                    "/api/" + path, query or {}, body or {})
 
     def test_health(self):
-        code, p = self.call(server._health)
+        code, p = self.call("health")
         self.assertEqual(code, 200)
         self.assertTrue(p["ok"])
 
     def test_meta(self):
-        code, p = self.call(server._meta)
+        code, p = self.call("meta")
         self.assertEqual(code, 200)
         d = p["data"]
         self.assertIn("projects", d)
@@ -152,27 +126,27 @@ class TestApiRouting(unittest.TestCase):
         self.assertEqual(len(d["rules"]["evaluator"]["dimensions"]), 6)
 
     def test_units_pagination(self):
-        code, p = self.call(server._units, query={"page": "2", "page_size": "5"})
+        code, p = self.call("units", query={"page": "2", "page_size": "5"})
         d = p["data"]
         self.assertEqual(code, 200)
         self.assertLessEqual(len(d["items"]), 5)
         self.assertEqual(d["page"], 2)
 
     def test_compare_requires_ids(self):
-        code, p = self.call(server._layout_compare, body={"layout_ids": []})
+        code, p = self.call("layouts/compare", body={"layout_ids": []})
         self.assertEqual(code, 400)
 
     def test_appointment_bad_phone(self):
-        unit = TestServiceIntegration.svc.list_units(
+        unit = self.svc.list_units(
             status="在售", page_size=1)["items"][0]["unit"]
-        code, p = self.call(server._appointment_add, body={
+        code, p = self.call("appointments", body={
             "unit_id": unit["id"], "visitor_name": "路由测试",
             "phone": "abc", "visit_time": "2026-10-09 09:00",
         })
         self.assertEqual(code, 400)
 
     def test_404_unit(self):
-        code, p = self.call(server._unit_detail, params={"uid": "NOPE"})
+        code, p = self.call("units/NOPE")
         self.assertEqual(code, 404)
 
 

@@ -1,0 +1,18 @@
+/* ============================== 预约 ============================== */
+.appt-list { display: flex; flex-direction: column; gap: 10px; max-height: 620px; overflow-y: auto; }
+.appt-item { border: 1px solid var(--c-border); border-radius: var(--radius-sm); padding: 11px 13px; background: #fff; }
+.appt-item .ap-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; gap: 8px; flex-wrap: wrap; }
+.appt-item .ap-title { font-size: 13px; font-weight: 600; }
+.appt-item .ap-meta { font-size: 12px; color: var(--t-sub); line-height: 1.7; }
+.appt-item .ap-meta b { color: var(--t-main); }
+.appt-item .ap-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.appt-item .ap-notify {
+  font-size: 11.5px; color: var(--c-primary); background: var(--c-primary-light);
+  padding: 5px 9px; border-radius: 4px; margin-top: 7px; line-height: 1.5;
+}
+.appt-list.compact .appt-item { padding: 9px 11px; }
+.st-badge { font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 600; white-space: nowrap; }
+.sb-待确认 { background: #fff3e0; color: var(--c-warn); }
+.sb-已确认 { background: #e3f2fd; color: var(--c-info); }
+.sb-已完成 { background: #e8f5e9; color: var(--c-ok); }
+.sb-已取消 { background: #eceff1; color: var(--t-mute); }
