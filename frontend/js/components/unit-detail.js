@@ -6,9 +6,11 @@ import { UI } from '../ui.js';
 const { $, el, floorPlan, scoreBar } = UI;
 
 export async function showUnitDetail(uid) {
-  UI.modal('房源详情', UI.loading());
+  const loading = UI.loading();
+  UI.modal('房源详情', loading);
   try {
     const d = await unitsApi.unitDetail(uid);
+    if (!loading.isConnected || !$('#modalMask').classList.contains('show')) return;
     const u = d.unit, l = d.layout, r = d.report;
     const box = el('div');
     box.appendChild(el('div', { class: 'ev-head' }, [
@@ -48,6 +50,8 @@ export async function showUnitDetail(uid) {
     if (!canBook) box.appendChild(el('div', { class: 'uc-unavail', style: 'margin-top:10px;margin-bottom:0', text: reason }));
     UI.modal('房源详情', box);
   } catch (e) {
-    UI.modal('房源详情', UI.empty(e.message));
+    if (loading.isConnected && $('#modalMask').classList.contains('show')) {
+      UI.modal('房源详情', UI.empty(e.message));
+    }
   }
 }
