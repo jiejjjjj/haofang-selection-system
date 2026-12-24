@@ -76,6 +76,45 @@ class HttpTests(unittest.TestCase):
                 with self.subTest(key=key, value=bad):
                     self.request(f"/api/units?{key}={bad}", status=400)
 
+    def test_filtered_pages_and_ties(self):
+        # 打乱存储顺序，在两个价格边界及同分组内切页。
+        from dataclasses import replace
+        repo = Repository.at(self.data)
+        original = repo.units.load_all()
+        self.addCleanup(repo.units.save_all, original)
+        u = original[0]
+        area = repo.layouts.find(u.layout_id).building_area
+        rows = [replace(u, id=f"T{i:02}", status="在售", total_price=1000000 + (i % 3) * 10000)
+                for i in reversed(range(19))]
+        repo.units.save_all(rows + [
+            replace(rows[0], id="X", status="锁定"),
+            replace(rows[0], id="Y", project_id="other"),
+            replace(rows[0], id="Z", total_price=999999),
+            replace(rows[0], id="W", total_price=1020001),
+        ])
+        filters = dict(project_id=u.project_id, status="在售", price_min=100,
+                       price_max=102, area_min=area, area_max=area, page_size=8)
+
+        def query(**options):
+            return self.request("/api/units?" + urllib.parse.urlencode({**filters, **options}))
+
+        empty = query(area_min=area + 1, area_max=area + 2)
+        self.assertEqual((empty["total"], empty["pages"], empty["items"]), (0, 0, []))
+        for field in ("price", "score"):
+            for order in ("asc", "desc"):
+                sign = 1 if order == "asc" else -1
+                expected = sorted(rows, key=lambda r: (
+                    sign * r.total_price if field == "price" else 0, r.id))
+                for algo in ("quick", "heap", "merge", "tim", "bubble", "insertion"):
+                    with self.subTest(field=field, order=order, algo=algo):
+                        ids = []
+                        for page, size in enumerate((8, 8, 3, 0), 1):
+                            result = query(algorithm=algo, page=page, order=order, sort_by=field)
+                            self.assertEqual((result["total"], result["pages"]), (19, 3))
+                            self.assertEqual(len(result["items"]), size)
+                            ids.extend(r["unit"]["id"] for r in result["items"])
+                        self.assertEqual(ids, [r.id for r in expected])
+
     def test_invalid_input(self):
         for query in ("price_min=NaN", "area_min=90&area_max=80",
                       "algorithm=other", "order=invalid", "sort_by=other"):
