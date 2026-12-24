@@ -8,14 +8,15 @@ export function fillSelect(sel, items, placeholder) {
   sel.innerHTML = '';
   if (placeholder !== undefined) sel.appendChild(el('option', { value: '', text: placeholder }));
   items.forEach((it) => sel.appendChild(el('option', { value: it.v, text: it.t })));
-  if (old) sel.value = old;
+  if (old && items.some((it) => String(it.v) === old)) sel.value = old;
 }
 
 export function fillAlgoSelect(sel) {
+  const old = sel.value;
   const algos = state.meta.rules.sort_algorithms;
   sel.innerHTML = '';
   Object.keys(algos).forEach((k) => {
     sel.appendChild(el('option', { value: k, text: algos[k] }));
   });
-  sel.value = 'quick';
+  sel.value = Object.hasOwn(algos, old) ? old : 'quick';
 }

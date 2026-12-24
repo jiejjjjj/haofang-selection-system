@@ -12,16 +12,22 @@ import { UI } from '../ui.js';
 const { $, el } = UI;
 
 /* ================= 楼盘房源 ================= */
+let catalogVersion = 0;
+let searchVersion = 0;
+
 export async function renderProjects() {
   if (!state.meta) return;
+  const version = ++catalogVersion;
   try {
-    state.projects = await catalogApi.projects();
+    const projects = await catalogApi.projects();
+    if (version !== catalogVersion) return;
+    state.projects = projects;
     const wrap = $('#projectCards');
     wrap.innerHTML = '';
     state.projects.forEach((p) => {
       const card = el('div', {
         class: 'project-card',
-        onclick: () => { $('#fProject').value = p.id; onProjectChange(); goto('projects'); doSearch(1); },
+        onclick: () => { $('#fProject').value = p.id; onProjectChange(); },
       }, [
         el('div', { class: 'pc-top' }, [
           el('h3', { text: p.name }),
@@ -49,23 +55,47 @@ export async function renderProjects() {
     fillSelect($('#fBedrooms'), state.meta.bedrooms.map((b) => ({ v: b, t: b + ' 室' })), '全部室数');
     fillSelect($('#fStatus'), state.meta.statuses.map((s) => ({ v: s, t: s })), '全部状态');
     fillAlgoSelect($('#fAlgorithm'));
-    fillAlgoSelect($('#rankAlgo'));
+    if (!$('#rankAlgo').options.length) fillAlgoSelect($('#rankAlgo'));
 
-    await onProjectChange();
-    await doSearch(1);
+    const sameProject = state.unitQuery.project_id === $('#fProject').value;
+    await onProjectChange(sameProject ? state.unitQuery.page : 1);
   } catch (e) {
-    UI.toast(e.message, true);
+    if (version === catalogVersion) UI.toast(e.message, true);
   }
 }
 
-async function onProjectChange() {
+function clearResults() {
+  $('#unitCount').textContent = '';
+  $('#unitAlgoHint').textContent = '';
+  $('#unitPager').replaceChildren();
+  $('#unitList').replaceChildren(UI.loading());
+}
+
+async function onProjectChange(page = 1) {
+  const version = ++catalogVersion;
+  ++searchVersion;
   const pid = $('#fProject').value;
-  const blds = await catalogApi.buildings(pid || undefined);
-  state.buildings = blds;
-  fillSelect($('#fBuilding'), blds.map((b) => ({ v: b.id, t: `${b.name}（${b.floors}层，在售${b.unit_available}）` })), '全部楼栋');
-  const lays = await catalogApi.layouts(pid || undefined);
-  state.layouts = lays;
-  fillSelect($('#fLayout'), lays.map((l) => ({ v: l.id, t: l.name })), '全部户型');
+  const building = $('#fBuilding'), layout = $('#fLayout');
+  building.disabled = layout.disabled = true;
+  clearResults();
+  try {
+    const [blds, lays] = await Promise.all([
+      catalogApi.buildings(pid || undefined), catalogApi.layouts(pid || undefined),
+    ]);
+    if (version !== catalogVersion) return;
+    state.buildings = blds;
+    fillSelect(building, blds.map((b) => ({ v: b.id, t: `${b.name}（${b.floors}层，在售${b.unit_available}）` })), '全部楼栋');
+    fillSelect(layout, lays.map((l) => ({ v: l.id, t: l.name })), '全部户型');
+    building.disabled = layout.disabled = false;
+    await doSearch(page);
+  } catch (e) {
+    if (version !== catalogVersion) return;
+    state.buildings = [];
+    fillSelect(building, [], '全部楼栋');
+    fillSelect(layout, [], '全部户型');
+    $('#unitList').replaceChildren(UI.empty(e.message),
+      el('button', { class: 'btn', text: '重新加载', onclick: () => onProjectChange() }));
+  }
 }
 
 function collectQuery() {
@@ -88,14 +118,16 @@ function collectQuery() {
 }
 
 async function doSearch(page) {
+  if ($('#fBuilding').disabled) return;
+  const version = ++searchVersion;
   const q = collectQuery();
   q.page = page || 1;
   state.unitQuery = q;
   const list = $('#unitList');
-  list.innerHTML = '';
-  list.appendChild(UI.loading());
+  clearResults();
   try {
     const res = await unitsApi.units(q);
+    if (version !== searchVersion) return;
     $('#unitCount').textContent = `${res.total} 套`;
     $('#unitAlgoHint').textContent = `排序算法：${res.algorithm_label}`;
     list.innerHTML = '';
@@ -106,6 +138,7 @@ async function doSearch(page) {
     }
     renderPager(res, doSearch);
   } catch (e) {
+    if (version !== searchVersion) return;
     list.innerHTML = '';
     list.appendChild(UI.empty(e.message));
   }
@@ -160,11 +193,10 @@ export function bindUnits() {
   $('#fProject').addEventListener('change', async () => { await onProjectChange(); });
   $('#btnSearch').addEventListener('click', () => doSearch(1));
   $('#btnReset').addEventListener('click', async () => {
-    ['fBuilding', 'fLayout', 'fOrientation', 'fBedrooms', 'fPriceMin', 'fPriceMax',
+    ['fProject', 'fBuilding', 'fLayout', 'fOrientation', 'fBedrooms', 'fPriceMin', 'fPriceMax',
       'fAreaMin', 'fAreaMax', 'fStatus', 'fKeyword'].forEach((id) => { $('#' + id).value = ''; });
     $('#fSortBy').value = 'score'; $('#fOrder').value = 'desc'; $('#fAlgorithm').value = 'quick';
     await onProjectChange();
-    doSearch(1);
   });
   $('#fCompareMode').addEventListener('change', (e) => {
     state.compareMode = e.target.checked;
