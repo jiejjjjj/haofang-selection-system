@@ -7,38 +7,60 @@ import { UI } from '../ui.js';
 const { $, el } = UI;
 
 /* ================= 在线选房 ================= */
+let version = 0;
+
 export async function renderPick() {
   if (!state.meta) return;
   const pp = $('#pickProject');
-  if (!pp.options.length) {
-    fillSelect(pp, state.projects.map((p) => ({ v: p.id, t: p.name })));
-    pp.onchange = async () => {
-      const blds = await catalogApi.buildings(pp.value);
-      fillSelect($('#pickBuilding'), blds.map((b) => ({ v: b.id, t: `${b.name}（${b.floors}层）` })));
-      loadGrid();
-    };
-    $('#pickBuilding').onchange = loadGrid;
+  fillSelect(pp, state.projects.map((p) => ({ v: p.id, t: p.name })));
+  pp.onchange = loadBuildings;
+  $('#pickBuilding').onchange = loadGrid;
+  await loadBuildings();
+}
+
+function clearGrid(content) {
+  $('#pickStats').replaceChildren();
+  $('#buildingView').replaceChildren(content);
+}
+
+async function loadBuildings() {
+  const current = ++version;
+  const pid = $('#pickProject').value;
+  const select = $('#pickBuilding');
+  const previous = select.value;
+  select.replaceChildren();
+  clearGrid(UI.loading());
+  if (!pid) return clearGrid(UI.empty('暂无楼盘'));
+  try {
+    const blds = await catalogApi.buildings(pid);
+    if (current !== version) return;
+    fillSelect(select, blds.map((b) => ({ v: b.id, t: `${b.name}（${b.floors}层）` })));
+    if (blds.some((b) => b.id === previous)) select.value = previous;
+    await loadGrid();
+  } catch (e) {
+    if (current === version) clearGrid(UI.empty(e.message));
   }
-  if (state.projects.length && pp.value !== state.projects[0].id) pp.value = state.projects[0].id;
-  const blds = await catalogApi.buildings(pp.value);
-  fillSelect($('#pickBuilding'), blds.map((b) => ({ v: b.id, t: `${b.name}（${b.floors}层）` })));
-  await loadGrid();
 }
 
 async function loadGrid() {
+  const current = ++version;
   const bid = $('#pickBuilding').value;
   const view = $('#buildingView');
-  if (!bid) { view.innerHTML = ''; view.appendChild(UI.empty('请选择楼栋')); return; }
-  view.innerHTML = '';
-  view.appendChild(UI.loading());
+  if (!bid) return clearGrid(UI.empty('该楼盘暂无楼栋'));
+  clearGrid(UI.loading());
   try {
     const g = await catalogApi.buildingGrid(bid);
-    $('#pickStats').innerHTML = `${g.building.name}　可售 <b>${g.stats.available}</b> 套 / 共 ${g.stats.total} 套`;
-    view.innerHTML = '';
+    if (current !== version) return;
+    if (g.building.id !== bid) return clearGrid(UI.empty('楼栋信息不匹配，请重试'));
+    $('#pickStats').replaceChildren(`${g.building.name}　可售 `,
+      el('b', { text: g.stats.available }), ` 套 / 共 ${g.stats.total} 套`);
+    view.replaceChildren();
+    if (!g.floors.length) view.appendChild(UI.empty('该楼栋暂无房源'));
     g.floors.forEach((f) => {
       const row = el('div', { class: 'floor-row' }, [
         el('div', { class: 'floor-no', text: f.floor + 'F' }),
         el('div', { class: 'floor-units' }, f.units.map((u) => el('div', {
+          'data-unit-id': u.unit_id,
           class: 'unit-chip st-' + u.status,
           title: `${u.layout_name}\n${u.building_area}㎡ ${u.bedrooms}室 ${u.orientation}向\n总价 ${(u.total_price / 10000).toFixed(1)} 万元\n状态：${u.status}`,
           onclick: () => showUnitDetail(u.unit_id),
@@ -50,7 +72,6 @@ async function loadGrid() {
       view.appendChild(row);
     });
   } catch (e) {
-    view.innerHTML = '';
-    view.appendChild(UI.empty(e.message));
+    if (current === version) clearGrid(UI.empty(e.message));
   }
 }
