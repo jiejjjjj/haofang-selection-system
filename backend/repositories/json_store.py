@@ -103,6 +103,18 @@ class AppointmentRepository(JsonStore):
     def by_status(self, status=None):
         return [a for a in self.load_all() if not status or a.status == status]
 
+    def query(self, status=None, visit_date=None, name=None):
+        """按状态、看房日期（YYYY-MM-DD）与看房人姓名子串组合筛选。"""
+        rows = self.load_all()
+        if status:
+            rows = [a for a in rows if a.status == status]
+        if visit_date:
+            rows = [a for a in rows if (a.visit_time or "")[:10] == visit_date]
+        name = (name or "").strip()
+        if name:
+            rows = [a for a in rows if name in (a.visitor_name or "").strip()]
+        return rows
+
 
 class FavoriteRepository(JsonStore):
     def for_owner(self, owner):
