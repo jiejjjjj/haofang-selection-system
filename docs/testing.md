@@ -67,3 +67,48 @@ Ran 89 tests in 7.166s  -> OK   （连续第二次：Ran 89 tests in 7.323s -> O
 | 前后台状态与按钮 | 待确认仅「确认预约/取消预约」（后台「确认/取消/删除」）；已确认「标记完成/取消预约」（后台「完成/取消/删除」）；已完成/已取消无状态按钮（后台仅删除）；非法迁移返回 400，刷新页面状态保持 |
 | 收藏页失效房源 | 失效卡片显示「已认购，暂不可预约看房」并禁用预约按钮，其余 4 条在售收藏仍可预约；详情弹层同样禁用并说明原因；取消该收藏后重新打开列表仅剩 4 条且均可用 |
 | 预约记录查询 | 页面按日期（2 条）、日期+姓名（1 条）、状态+日期+姓名（1 条）筛选正确；无匹配显示提示；清空条件恢复全部记录且最新记录在首位 |
+
+## 系统验收与 HTTP 基线（#21）
+
+### 复现
+
+在仓库根目录运行。Python 使用标准库。浏览器脚本需要 Node.js 22 以上、Edge 和可由 Node 加载的 `playwright-core`。已有 Chrome 可设置 `BROWSER_CHANNEL=chrome`。PowerShell 可将依赖装在忽略目录下。
+
+```powershell
+npm install --prefix output/browser --no-save playwright-core
+$env:NODE_PATH = (Resolve-Path output/browser/node_modules).Path
+python -B -m unittest discover -s tests -q
+node scripts/verify_system.cjs
+python -B -m scripts.benchmark_http
+```
+
+主流程与性能测试每次通过 `Repository.at` 在临时目录初始化固定种子，监听 127.0.0.1 随机端口，退出时清理。操作记录及实际下载的报告保存在 `output/playwright/system/`。失败返回非零退出码，保留失败步骤。排查时记录分支、复现步骤、实际与期望结果并关联对应缺陷。
+
+下列扩展用例各自依赖相应功能分支。拦截旧响应，等后发请求完成再放行，并检查最终页面。主流程可直接在 #22 合入后的 main 上配合本 PR 运行。
+
+| 依赖 | 命令 | 验证内容 |
+| --- | --- | --- |
+| #16 | `node scripts/verify_system.cjs home` | 首页、后台与概览各状态计数，排行乱序、空列表、失败重试及刷新 |
+| #17 | `node scripts/verify_system.cjs projects` | 延迟户型及列表响应，检查楼盘、有效和失效筛选项、翻页、详情返回、重置 |
+| #19 | `node scripts/verify_system.cjs grid` | 楼栋乱序、逐格房号与状态、统计、详情 ID、无楼栋及失败清空 |
+| #10 | `node scripts/verify_booking_ui.mjs` | 使用本地已有的演示数据副本运行，首次检出请先启动演示服务生成数据，再停服 |
+
+### 本次运行记录
+
+上游基线为 `0775484`，本地合并测试范围为 #16 至 #21。Windows 11 10.0.26300、Python 3.14.8、Node.js 26.10.0、Edge 159.0.4402.78，窗口 1440 × 960。97 项 Python 测试、#10 的 37 项浏览器检查和上表三个扩展用例均通过。默认数据经 #10 检查六个文件逐字节一致。
+
+1. 筛选在售房源并按总价升序，在 P003-B1 网格定位 303 室。房源 U00310303 的列表、详情、收藏和预约预选 ID 相同。
+2. 提交预约 A0015，后台确认后刷新，核对页面状态和接口中同一条记录均为已确认。
+3. 核对 L001 默认评估为 91.4 分。选两个户型，下载文本报告并与接口的两项排名、得分及报告正文比对。推荐第一项跳转到 U00411202。
+4. 成功响应逐步检查 ok、success、code、message、data。错误响应的 error 与 message 一致性由 tests/test_http.py 验证。
+
+#14 尚未合入。本次验证覆盖现有评估、对比和推荐流程。请在 #14 合入后复跑全量测试、主流程和组员提供的一致性测试，再确认最终验收。
+
+### 性能基线
+
+4 个楼盘、10 栋、20 个户型、780 套房、14 条预约、5 条收藏。本机单客户端复用 HTTP 连接，两个接口各预热 5 次，随后各串行采样 50 次。从发请求到读完响应体计时，不含 JSON 解析和页面绘制。P95 取升序第 48 项。[原始样本](http-baseline.json)仅供相同环境回归比较。
+
+| 请求 | 中位数 | P95 |
+| --- | ---: | ---: |
+| GET /api/units?page=1&page_size=20 | 20.92 ms | 27.52 ms |
+| POST /api/advisor/recommend，空偏好，前 5 项 | 56.83 ms | 71.73 ms |
