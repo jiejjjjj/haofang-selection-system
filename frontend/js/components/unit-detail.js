@@ -37,10 +37,15 @@ export async function showUnitDetail(uid) {
     });
     box.appendChild(dl);
     box.appendChild(el('div', { class: 'ev-comment', text: r.comment }));
+    const canBook = u.status === '在售';
+    const reason = `该房源当前状态为「${u.status}」，暂不可预约看房`;
     box.appendChild(el('div', { class: 'filter-actions', style: 'margin-top:16px' }, [
-      el('button', { class: 'btn btn-primary', text: '预约看房', onclick: () => { UI.closeModal(); quickAppoint(uid); } }),
+      canBook
+        ? el('button', { class: 'btn btn-primary', text: '预约看房', onclick: () => { UI.closeModal(); quickAppoint(uid); } })
+        : el('button', { class: 'btn btn-primary', text: `暂不可预约（${u.status}）`, disabled: 'disabled', title: reason }),
       el('button', { class: 'btn btn-ghost', text: '收藏', onclick: () => addFav(uid) }),
     ]));
+    if (!canBook) box.appendChild(el('div', { class: 'uc-unavail', style: 'margin-top:10px;margin-bottom:0', text: reason }));
     UI.modal('房源详情', box);
   } catch (e) {
     UI.modal('房源详情', UI.empty(e.message));

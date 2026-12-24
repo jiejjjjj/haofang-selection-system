@@ -1,6 +1,6 @@
 import { appointmentsApi } from '../api/appointments.js';
 import { systemApi } from '../api/system.js';
-import { apptItem, updAppt } from './appointments.js';
+import { apptItem, updAppt, appointmentActions } from './appointments.js';
 import { UI } from '../ui.js';
 
 const { $, el, barChart } = UI;
@@ -58,14 +58,16 @@ async function loadAdminAppts() {
   const list = $('#adminApptList');
   list.innerHTML = '';
   try {
-    const rows = await appointmentsApi.appointments($('#adminApFilter').value);
+    const rows = await appointmentsApi.appointments($('#adminApFilter').value || '');
     if (!rows.length) { list.appendChild(UI.empty('暂无预约')); return; }
     rows.forEach((a) => {
       const item = apptItem(a, false);
       const acts = el('div', { class: 'ap-actions' });
-      if (a.status === '待确认') acts.appendChild(el('button', { class: 'btn btn-sm btn-primary', text: '确认', onclick: () => updAppt(a.id, '已确认') }));
-      if (a.status === '已确认') acts.appendChild(el('button', { class: 'btn btn-sm btn-primary', text: '完成', onclick: () => updAppt(a.id, '已完成') }));
-      if (a.status !== '已取消') acts.appendChild(el('button', { class: 'btn btn-sm btn-danger', text: '取消', onclick: () => updAppt(a.id, '已取消') }));
+      appointmentActions(a.status, true).forEach((act) => {
+        acts.appendChild(el('button', {
+          class: `btn btn-sm ${act.cls}`, text: act.label, onclick: () => updAppt(a.id, act.to),
+        }));
+      });
       acts.appendChild(el('button', { class: 'btn btn-sm btn-ghost', text: '删除', onclick: () => delAppt(a.id) }));
       item.appendChild(acts);
       list.appendChild(item);

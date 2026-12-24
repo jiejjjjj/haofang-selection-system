@@ -51,6 +51,10 @@
 .uc-meta b { color: var(--t-main); font-weight: 600; }
 .uc-foot { display: flex; gap: 6px; margin-top: auto; padding-top: 10px; border-top: 1px dashed var(--c-border); }
 .uc-foot .btn { flex: 1; padding: 6px 4px; font-size: 12.5px; }
+.uc-unavail {
+  font-size: 12px; color: var(--c-accent); background: #fdecea;
+  border-radius: 4px; padding: 5px 8px; margin: 0 0 9px; line-height: 1.5;
+}
 .uc-check { position: absolute; top: 10px; left: 10px; }
 
 /* ============================== 分页 ============================== */

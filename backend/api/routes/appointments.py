@@ -1,9 +1,16 @@
-from backend.core.response import ok, fail
-from backend.core.validation import strings
+from backend import config as C
+from backend.core.response import ok, fail, InvalidRequest
+from backend.core.validation import strings, date_text
 
 
 def appointments(service, params, query, body):
-    return ok(service.appointment.list_appointments(query.get("status") or None))
+    status = query.get("status") or None
+    if status is not None and status not in C.APPOINTMENT_STATUSES:
+        raise InvalidRequest("status 不在允许范围内")
+    visit_date = date_text(query, "visit_date")
+    name = (query.get("name") or "").strip() or None
+    return ok(service.appointment.list_appointments(
+        status=status, visit_date=visit_date, name=name))
 
 
 def appointment_add(service, params, query, body):

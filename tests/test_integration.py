@@ -75,11 +75,19 @@ class TestServiceIntegration(ServiceFixture):
         favs = self.svc.list_favorites("tester")
         self.assertFalse(any(f["unit"]["id"] == unit["id"] for f in favs))
 
+    @staticmethod
+    def _future_visit_time(days=3):
+        from datetime import datetime, timedelta
+        dt = (datetime.now() + timedelta(days=days)).replace(
+            hour=10, minute=0, second=0, microsecond=0)
+        return dt.strftime("%Y-%m-%d %H:%M")
+
     def test_appointment_flow(self):
         unit = self.svc.list_units(status="在售", page_size=1)["items"][0]["unit"]
+        visit = self._future_visit_time()
         r = self.svc.create_appointment({
             "unit_id": unit["id"], "visitor_name": "测试用户",
-            "phone": "13800138000", "visit_time": "2026-10-08 10:00",
+            "phone": "13800138000", "visit_time": visit,
             "remark": "集成测试",
         })
         self.assertTrue(r["ok"])
@@ -90,7 +98,7 @@ class TestServiceIntegration(ServiceFixture):
         # 非法手机号
         bad = self.svc.create_appointment({
             "unit_id": unit["id"], "visitor_name": "测试",
-            "phone": "12345", "visit_time": "2026-10-08 10:00",
+            "phone": "12345", "visit_time": visit,
         })
         self.assertIn("error", bad)
 

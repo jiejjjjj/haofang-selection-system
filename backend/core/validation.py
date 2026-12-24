@@ -1,7 +1,25 @@
 import math
 import re
+from datetime import datetime
 
 from backend.core.response import InvalidRequest
+
+
+_DATE_RE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+
+
+def date_text(values, key, default=None):
+    """校验 YYYY-MM-DD 日期查询参数；缺省或空串返回默认值。"""
+    value = values.get(key)
+    if value in (None, ""):
+        return default
+    if not isinstance(value, str) or not _DATE_RE.fullmatch(value):
+        raise InvalidRequest(f"{key} 必须是 YYYY-MM-DD 格式的日期")
+    try:
+        datetime.strptime(value, "%Y-%m-%d")
+    except ValueError:
+        raise InvalidRequest(f"{key} 不是有效的日期")
+    return value
 
 
 def positive(values, key, default):

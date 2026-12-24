@@ -16,6 +16,8 @@ export async function renderFavorites() {
     if (!rows.length) { list.appendChild(UI.empty('还没有收藏任何房源，去楼盘房源页看看吧')); return; }
     rows.forEach((d) => {
       const u = d.unit, l = d.layout, r = d.report;
+      const canBook = u.status === '在售';
+      const reason = `该房源当前状态为「${u.status}」，暂不可预约看房`;
       const card = el('div', { class: 'unit-card' });
       card.appendChild(el('div', { class: 'uc-head' }, [
         el('div', { class: 'uc-title' }, [
@@ -34,9 +36,12 @@ export async function renderFavorites() {
         el('span', { html: `朝向 <b>${u.orientation}</b>` }),
         el('span', { html: `状态 <b>${u.status}</b>` }),
       ]));
+      if (!canBook) card.appendChild(el('div', { class: 'uc-unavail', text: reason }));
       card.appendChild(el('div', { class: 'uc-foot' }, [
         el('button', { class: 'btn btn-ghost', text: '详情', onclick: () => showUnitDetail(u.id) }),
-        el('button', { class: 'btn btn-primary', text: '预约看房', onclick: () => quickAppoint(u.id) }),
+        canBook
+          ? el('button', { class: 'btn btn-primary', text: '预约看房', onclick: () => quickAppoint(u.id) })
+          : el('button', { class: 'btn btn-primary', text: '暂不可预约', disabled: 'disabled', title: reason }),
         el('button', { class: 'btn btn-danger', text: '取消收藏', onclick: () => removeFav(u.id) }),
       ]));
       list.appendChild(card);

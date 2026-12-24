@@ -3,6 +3,7 @@ import json
 import tempfile
 import threading
 import unittest
+import urllib.parse
 from http.client import HTTPConnection
 from pathlib import Path
 
@@ -127,3 +128,37 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(self.request("/api/health")["status"], "up")
         self.assertTrue(self.request("/api/meta")["projects"])
         self.assertTrue(self.request("/api/overview")["unit_count"])
+
+    def test_appointment_queries(self):
+        q = urllib.parse.quote
+        rows = self.request("/api/appointments")
+        self.assertTrue(rows)
+        # 单条件：看房日期、姓名（含首尾空白）、状态
+        date = rows[0]["visit_time"][:10]
+        by_date = self.request("/api/appointments?visit_date=" + date)
+        self.assertTrue(by_date)
+        self.assertTrue(all(r["visit_time"].startswith(date) for r in by_date))
+        name = rows[0]["visitor_name"]
+        by_name = self.request("/api/appointments?name=" + q("  " + name + "  "))
+        self.assertTrue(by_name)
+        self.assertTrue(all(name in r["visitor_name"] for r in by_name))
+        status = rows[0]["status"]
+        by_status = self.request("/api/appointments?status=" + q(status))
+        self.assertTrue(all(r["status"] == status for r in by_status))
+        # 组合条件
+        combo = self.request(
+            "/api/appointments?status=" + q(status) + "&visit_date=" + date
+            + "&name=" + q(name))
+        self.assertTrue(combo)
+        for r in combo:
+            self.assertEqual(r["status"], status)
+            self.assertTrue(r["visit_time"].startswith(date))
+            self.assertIn(name, r["visitor_name"])
+        # 空结果仍返回 200 与空数组
+        self.assertEqual(self.request("/api/appointments?visit_date=2099-01-01"), [])
+        # 清空条件恢复全部倒序列表
+        self.assertEqual(len(self.request("/api/appointments?status=&visit_date=&name=")),
+                         len(rows))
+        # 非法日期返回 400
+        for bad in ("2026-13-01", "2026-02-30", "2026/10/02", "20261002", "abc"):
+            self.request("/api/appointments?visit_date=" + q(bad), status=400)
