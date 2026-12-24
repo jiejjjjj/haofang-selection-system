@@ -6,9 +6,13 @@ import { UI } from '../ui.js';
 const { $, el, barChart } = UI;
 
 /* ================= 后台管理 ================= */
+let dashboardVersion = 0;
+
 export async function renderAdmin() {
+  const current = ++dashboardVersion;
   try {
     const d = await systemApi.dashboard();
+    if (current !== dashboardVersion) return;
     const ov = d.overview;
     const stats = $('#adminStats');
     stats.innerHTML = '';
@@ -48,17 +52,27 @@ export async function renderAdmin() {
     (d.recent_appointments.length ? d.recent_appointments : []).forEach((a) => recent.appendChild(apptItem(a, false)));
     if (!d.recent_appointments.length) recent.appendChild(UI.empty('暂无预约'));
 
+    if (!ov.unit_count) $('#adminStatusChart').replaceChildren(UI.empty('暂无房源'));
     await loadAdminAppts();
   } catch (e) {
-    UI.toast(e.message, true);
+    if (current !== dashboardVersion) return;
+    ++appointmentVersion;
+    for (const id of ['adminStats', 'adminTimeline', 'adminRecent', 'adminApptList']) {
+      $('#' + id).replaceChildren();
+    }
+    $('#adminStatusChart').replaceChildren(UI.empty(e.message));
   }
 }
 
+let appointmentVersion = 0;
+
 async function loadAdminAppts() {
+  const current = ++appointmentVersion;
   const list = $('#adminApptList');
   list.innerHTML = '';
   try {
     const rows = await appointmentsApi.appointments($('#adminApFilter').value || '');
+    if (current !== appointmentVersion) return;
     if (!rows.length) { list.appendChild(UI.empty('暂无预约')); return; }
     rows.forEach((a) => {
       const item = apptItem(a, false);
@@ -73,6 +87,7 @@ async function loadAdminAppts() {
       list.appendChild(item);
     });
   } catch (e) {
+    if (current !== appointmentVersion) return;
     list.innerHTML = '';
     list.appendChild(UI.empty(e.message));
   }

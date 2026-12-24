@@ -21,7 +21,7 @@ class StatisticsService:
         ev = LayoutEvaluator()
         reports = [ev.evaluate(l) for l in layouts]
 
-        status_counter: Dict[str, int] = {}
+        status_counter = dict.fromkeys(C.UNIT_STATUSES, 0)
         for u in units:
             status_counter[u.status] = status_counter.get(u.status, 0) + 1
 
@@ -62,6 +62,7 @@ class StatisticsService:
                 label = f"{lo}-{hi}㎡"
             area_dist.append({"label": label, "count": cnt})
 
+        appointments = self.repo.appointments.load_all()
         prices = [u.total_price for u in units]
         areas = [l.building_area for l in layouts]
         return {
@@ -70,9 +71,8 @@ class StatisticsService:
             "layout_count": len(layouts),
             "unit_count": len(units),
             "unit_available": status_counter.get("在售", 0),
-            "appointment_count": len(self.repo.appointments.load_all()),
-            "appointment_pending": len([a for a in self.repo.appointments.load_all()
-                                        if a.status == "待确认"]),
+            "appointment_count": len(appointments),
+            "appointment_pending": sum(a.status == "待确认" for a in appointments),
             "favorite_count": len(self.repo.favorites.load_all()),
             "price_min": round(min(prices) / 10000, 1) if prices else 0,
             "price_max": round(max(prices) / 10000, 1) if prices else 0,

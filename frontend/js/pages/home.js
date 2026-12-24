@@ -1,13 +1,23 @@
 import { catalogApi } from '../api/catalog.js';
 import { systemApi } from '../api/system.js';
+import { fillAlgoSelect } from '../components/select.js';
 import { UI } from '../ui.js';
 
 const { $, el, barChart, donut } = UI;
 
 /* ================= 首页 ================= */
-export async function renderHome() {
+let overviewVersion = 0;
+let rankVersion = 0;
+
+export function renderHome() {
+  return Promise.all([loadOverview(), loadRank()]);
+}
+
+async function loadOverview() {
+  const current = ++overviewVersion;
   try {
     const ov = await systemApi.overview();
+    if (current !== overviewVersion) return;
     const stats = $('#homeStats');
     stats.innerHTML = '';
     const cards = [
@@ -25,6 +35,9 @@ export async function renderHome() {
         el('div', { class: 's', text: c.s }),
       ]));
     });
+
+    const status = Object.entries(ov.by_status).map(([name, n]) => `${name} ${n} 套`);
+    $('#homeStatus').textContent = ov.unit_count ? status.join('　·　') : '暂无房源';
 
     // 维度均分
     $('#dimChart').replaceWith(
@@ -69,13 +82,21 @@ export async function renderHome() {
       ), { id: 'areaChart' })
     );
 
-    loadRank();
   } catch (e) {
-    UI.toast(e.message, true);
+    if (current !== overviewVersion) return;
+    $('#homeStats').replaceChildren();
+    for (const id of ['dimChart', 'gradeLegend', 'districtChart', 'areaChart']) {
+      $('#' + id).replaceChildren();
+    }
+    donut($('#gradeDonut'), []);
+    $('#homeStatus').replaceChildren(e.message, ' ',
+      el('button', { class: 'btn btn-sm', text: '重试', onclick: loadOverview }));
   }
 }
 
 async function loadRank() {
+  const current = ++rankVersion;
+  $('#rankTime').textContent = '';
   const algo = $('#rankAlgo').value || 'quick';
   const list = $('#rankList');
   list.innerHTML = '';
@@ -83,9 +104,11 @@ async function loadRank() {
   const t0 = performance.now();
   try {
     const rows = await catalogApi.layoutRank(10, algo);
+    if (current !== rankVersion) return;
     const ms = (performance.now() - t0).toFixed(1);
     $('#rankTime').textContent = `前端实测往返 ${ms} ms`;
     list.innerHTML = '';
+    if (!rows.length) list.appendChild(UI.empty('暂无户型排行'));
     rows.forEach((r, i) => {
       list.appendChild(el('div', { class: 'rank-row' + (i < 3 ? ` top${i + 1}` : '') }, [
         el('div', { class: 'rk', text: i + 1 }),
@@ -97,6 +120,7 @@ async function loadRank() {
       ]));
     });
   } catch (e) {
+    if (current !== rankVersion) return;
     list.innerHTML = '';
     list.appendChild(UI.empty(e.message));
   }
@@ -104,7 +128,7 @@ async function loadRank() {
 
 
 export function bindHome() {
-  // 首页
+  fillAlgoSelect($('#rankAlgo'));
   $('#rankAlgo').addEventListener('change', loadRank);
   $('#rankRefresh').addEventListener('click', loadRank);
 }
