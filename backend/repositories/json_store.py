@@ -2,12 +2,17 @@
 
 设计要点（面向对象方法，仓储模式）：
 1. 上层 Service 只依赖本模块暴露的仓储接口，不关心存储介质；
-2. 所有读取均带容错：文件缺失 / 内容损坏时返回空集合，不让异常穿透到接口层；
+2. 首次启动允许缺少文件；已初始化的集合缺失或损坏时中止操作；
 3. 写入采用"先写临时文件再原子替换"，避免进程中断导致数据文件损坏。
 """
 import json
 import os
 import tempfile
+import math
+from dataclasses import fields
+from functools import lru_cache
+from typing import get_args, get_origin
+from zipfile import BadZipFile, ZipFile
 from pathlib import Path
 from typing import Dict, List, Type
 
@@ -22,6 +27,45 @@ from backend.models.entities import (
 )
 
 
+class DataError(ValueError):
+    """文件不完整或不能反序列化，禁止回退到空集合。"""
+
+
+@lru_cache(maxsize=None)
+def _schema(model):
+    return [(f.name, f.type, get_args(f.type)[0] if get_origin(f.type) is list else None)
+            for f in fields(model)]
+
+
+def _validate(record):
+    # dataclass 构造器本身不检查类型，尤其是字符串价格和嵌套房间字段。
+    for name, kind, element in _schema(type(record)):
+        value = getattr(record, name)
+        if element:
+            if not isinstance(value, list) or not all(isinstance(x, element) for x in value):
+                raise ValueError(name)
+            if element is not str:
+                for item in value:
+                    _validate(item)
+        elif kind is float:
+            if type(value) not in (float, int) or not math.isfinite(value):
+                raise ValueError(name)
+        elif type(value) is not kind:
+            raise ValueError(name)
+
+
+def _replace(path, raw):
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".tmp_", suffix=".json")
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(raw)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+
+
 class JsonStore:
     """通用 JSON 集合仓储。
 
@@ -31,42 +75,46 @@ class JsonStore:
     def __init__(self, path: Path, model: Type):
         self.path = Path(path)
         self.model = model
+        self.required = self.path.exists()
         self.path.parent.mkdir(parents=True, exist_ok=True)
 
     # ---------------------------------------------------------- 读
-    def load_all(self) -> List:
-        """读取全部记录；文件不存在或损坏时返回 []。"""
-        if not self.path.exists():
-            return []
+    def decode(self, raw: bytes) -> List:
         try:
-            raw = self.path.read_text(encoding="utf-8")
-            if not raw.strip():
-                return []
-            data = json.loads(raw)
+            data = json.loads(raw.decode("utf-8"))
             if not isinstance(data, list):
-                return []
-            return [self.model.from_dict(d) for d in data]
-        except (json.JSONDecodeError, OSError, TypeError, KeyError):
-            return []
+                raise ValueError("需要 JSON 数组")
+            items = []
+            ids = set()
+            for row in data:
+                if not isinstance(row, dict):
+                    raise ValueError("记录必须是对象")
+                item = self.model.from_dict(row)
+                _validate(item)
+                if not item.id.strip() or item.id in ids:
+                    raise ValueError("记录 ID 为空或重复")
+                ids.add(item.id)
+                items.append(item)
+            return items
+        except (ValueError, TypeError, KeyError, OverflowError, RecursionError) as exc:
+            raise DataError(f"{self.path.name} 格式或记录损坏") from exc
 
-    # ---------------------------------------------------------- 写
-    def save_all(self, items: List) -> None:
-        """原子写入：先写同目录临时文件，再 os.replace 覆盖。"""
-        data = [it.to_dict() for it in items]
-        text = json.dumps(data, ensure_ascii=False, indent=2)
-        fd, tmp = tempfile.mkstemp(
-            dir=str(self.path.parent), prefix=".tmp_", suffix=".json"
-        )
+    def load_all(self) -> List:
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(text)
-            os.replace(tmp, self.path)
-        finally:
-            if os.path.exists(tmp):
-                try:
-                    os.remove(tmp)
-                except OSError:
-                    pass
+            raw = self.path.read_bytes()
+        except FileNotFoundError as exc:
+            if not self.required:
+                return []
+            raise DataError(f"{self.path.name} 缺失") from exc
+        self.required = True
+        return self.decode(raw)
+
+    def save_all(self, items: List) -> None:
+        data = [it.to_dict() for it in items]
+        raw = json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False).encode("utf-8")
+        self.decode(raw)
+        _replace(self.path, raw)
+        self.required = True
 
     # ---------------------------------------------------------- 便捷方法
     def find(self, item_id: str):
@@ -138,6 +186,11 @@ class Repository:
         self.units = UnitRepository(conf.UNITS_FILE, Unit)
         self.appointments = AppointmentRepository(conf.APPOINTMENTS_FILE, Appointment)
         self.favorites = FavoriteRepository(conf.FAVORITES_FILE, Favorite)
+        self.stores = (self.projects, self.buildings, self.layouts, self.units,
+                       self.appointments, self.favorites)
+        if any(store.required for store in self.stores):
+            for store in self.stores:
+                store.required = True
 
     @classmethod
     def at(cls, directory: Path):
@@ -147,13 +200,66 @@ class Repository:
                  for name in ("buildings", "layouts", "units", "appointments", "favorites")}
         return cls(SimpleNamespace(DATA_DIR=directory, **files))
 
+    def is_new(self) -> bool:
+        return not any(store.required or store.path.exists() for store in self.stores)
+
     def warm_up(self) -> Dict[str, int]:
-        """启动自检：确保各数据文件存在。返回各集合条数。"""
-        return {
-            "projects": len(self.projects.load_all()),
-            "buildings": len(self.buildings.load_all()),
-            "layouts": len(self.layouts.load_all()),
-            "units": len(self.units.load_all()),
-            "appointments": len(self.appointments.load_all()),
-            "favorites": len(self.favorites.load_all()),
-        }
+        """完整的六个空数组也是已有数据，不能根据项目数决定初始化。"""
+        if not self.is_new():
+            for store in self.stores:
+                store.required = True
+        return {store.path.stem: len(store.load_all()) for store in self.stores}
+
+    def backup(self, path: Path):
+        snapshot = {s.path.name: s.path.read_bytes() for s in self.stores}
+        for store in self.stores:
+            store.decode(snapshot[store.path.name])
+        with ZipFile(path, "x") as archive:
+            for name, raw in snapshot.items():
+                archive.writestr(name, raw)
+        return self.verify(path)
+
+    def _snapshot(self, path):
+        try:
+            with ZipFile(path) as archive:
+                if sorted(archive.namelist()) != sorted(s.path.name for s in self.stores):
+                    raise DataError("备份应恰好包含六个集合，无重名文件")
+                # 只读取预定义成员，逐个校验 CRC，不解压到外部路径。
+                raw = {s: archive.read(s.path.name) for s in self.stores}
+        except (BadZipFile, RuntimeError, EOFError) as exc:
+            raise DataError("无法读取备份或校验失败") from exc
+        counts = {s.path.stem: len(s.decode(content)) for s, content in raw.items()}
+        return raw, counts
+
+    def verify(self, path: Path):
+        return self._snapshot(path)[1]
+
+    def restore(self, path: Path):
+        """停服后恢复。全量预检，写入失败时按原始字节逆序回滚。"""
+        raw, counts = self._snapshot(path)
+        before = {s: s.path.read_bytes() if s.path.exists() else None for s in self.stores}
+        changed = []
+        try:
+            for store, content in raw.items():
+                if before[store] != content:
+                    _replace(store.path, content)
+                    changed.append(store)
+            for store, content in raw.items():
+                if store.path.read_bytes() != content:
+                    raise DataError(f"{store.path.name} 恢复后校验失败")
+        except (OSError, DataError):
+            failed = []
+            for store in reversed(changed):
+                try:
+                    if before[store] is None:
+                        store.path.unlink(missing_ok=True)
+                    else:
+                        _replace(store.path, before[store])
+                except OSError:
+                    failed.append(store.path.name)
+            if failed:
+                raise DataError("回滚失败，请保留备份并停服检查 " + ", ".join(failed))
+            raise
+        for store in self.stores:
+            store.required = True
+        return counts

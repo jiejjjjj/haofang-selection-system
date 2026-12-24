@@ -118,3 +118,23 @@ python scripts/run_benchmark.py
 ## 许可
 
 本项目为课程设计作品，仅供学习交流使用。
+
+### 数据备份与恢复
+
+先停服，在项目根目录执行。备份含预约和收藏信息，请保存在私有目录，使用未占用的文件名。以下命令执行完即退出。
+
+```powershell
+python main.py --backup "$HOME/haofang-01.zip"
+python main.py --verify "$HOME/haofang-01.zip"
+```
+
+恢复会覆盖全部六个集合。先把现有 `backend/data` 完整复制到另一个安全目录，再对可信备份执行下面的命令。核对打印的集合条数与备份时一致后再启动。
+
+```powershell
+python main.py --restore "$HOME/haofang-01.zip"
+python main.py --no-browser
+```
+
+仅当六个文件全部不存在时自动生成演示数据。合法空数组会保留。部分缺失、JSON 截断或记录不合法会阻止正常启动。不要用 `--seed` 修复，它会主动重置数据。
+
+恢复前检查 ZIP 成员、CRC、数组结构、实体字段类型和集合内 ID。写入后逐文件比对原始字节。单文件使用原子替换，普通写入失败时尝试逆序回滚。跨文件操作无法抵御中途断电，若回滚失败请保持停服并使用事先保存的副本。
