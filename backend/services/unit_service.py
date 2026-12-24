@@ -116,27 +116,22 @@ class UnitService:
 
     @staticmethod
     def _sort_key(sort_by: str, order: str):
-        """构造排序键。
+        """只反转主键，同值始终按房源 ID 升序，避免依赖文件顺序。"""
+        fields = {
+            "price": ("unit", "total_price"),
+            "unit_price": ("unit", "unit_price"),
+            "floor": ("unit", "floor"),
+            "area": ("layout", "building_area"),
+            "bedrooms": ("layout", "bedrooms"),
+            "efficiency": ("layout", "efficiency"),
+        }
+        field = fields.get(sort_by)
 
-        约定：所有键统一按"升序排序即等于目标顺序"构造——
-        需要降序的字段取负值，因此调用 sort_by_key 时恒用 reverse=False。
-        这样自研排序算法始终按升序工作，逻辑最简单也最容易验证。
-        """
-        desc = order == "desc"
-        if sort_by == "price":
-            return (lambda r: -r["unit"]["total_price"]) if desc else (lambda r: r["unit"]["total_price"])
-        if sort_by == "area":
-            return (lambda r: -r["layout"]["building_area"]) if desc else (lambda r: r["layout"]["building_area"])
-        if sort_by == "floor":
-            return (lambda r: -r["unit"]["floor"]) if desc else (lambda r: r["unit"]["floor"])
-        if sort_by == "bedrooms":
-            return (lambda r: -r["layout"]["bedrooms"]) if desc else (lambda r: r["layout"]["bedrooms"])
-        if sort_by == "efficiency":
-            return (lambda r: -r["layout"]["efficiency"]) if desc else (lambda r: r["layout"]["efficiency"])
-        if sort_by == "unit_price":
-            return (lambda r: -r["unit"]["unit_price"]) if desc else (lambda r: r["unit"]["unit_price"])
-        # 默认按评估得分
-        return (lambda r: -r["score"]) if desc else (lambda r: r["score"])
+        def key(row):
+            value = row[field[0]][field[1]] if field else row["score"]
+            return (-value if order == "desc" else value, row["unit"]["id"])
+
+        return key
 
     def get_unit(self, uid: str) -> Optional[Dict[str, Any]]:
         res = self.list_units(keyword=None, page_size=100000)
