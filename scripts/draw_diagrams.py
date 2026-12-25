@@ -374,105 +374,80 @@ def fig_dfd_top() -> Path:
 
 # ================================================================== 图1.4 0层DFD
 def fig_dfd_level1() -> Path:
-    W, H = 1500, 940
+    W, H = 1500, 1060
     s = [svg_open(W, H)]
-    s.append(text(W / 2, 36, "图1.4  系统 0 层数据流图（DFD 1 层）", 19, INK, "middle", "bold"))
+    s.append(text(W / 2, 40, "图1.4  系统 0 层数据流图（DFD 1 层）", 19, INK, "middle", "bold"))
 
-    # 加工：编号、坐标、标题、输入/输出说明
+    # 加工：4 个主要加工，纵向排列于中间一列
     procs = [
-        ("1", 300, 200, "楼盘与房源\n信息管理", BLUE, BLUE_S),
-        ("2", 760, 200, "户型智能\n评估处理", GREEN, GREEN_S),
-        ("3", 1220, 200, "选房检索\n与排序", TEAL, TEAL_S),
-        ("4", 300, 560, "智能选房顾问\n推荐计算", PURPLE, PURPLE_S),
-        ("5", 760, 560, "多户型\n对比报告生成", GREEN, GREEN_S),
-        ("6", 1220, 560, "预约看房\n与后台管理", AMBER, AMBER_S),
+        ("1", 680, 150, "楼盘与房源\n信息管理", BLUE, BLUE_S),
+        ("2", 680, 400, "户型智能\n评估处理", GREEN, GREEN_S),
+        ("3", 680, 650, "选房检索与\n智能推荐", TEAL, TEAL_S),
+        ("4", 680, 900, "预约看房与\n后台管理", AMBER, AMBER_S),
     ]
-    pw, ph = 200, 96
+    pw, ph = 230, 100
     for pid, x, y, name, fill, stroke in procs:
-        s.append(rect(x - pw / 2, y - ph / 2, pw, ph, fill, stroke, 1.6, 5))
-        s.append(line(x - pw / 2, y - ph / 2 + 24, x + pw / 2, y - ph / 2 + 24, stroke, 1.0, marker=False))
-        s.append(text(x - pw / 2 + 8, y - ph / 2 + 18, pid, 13, stroke, "start", "bold"))
-        s.append(multiline(x, y + 10, name.split("\n"), 13.5, INK, weight="bold"))
+        s.append(rect(x - pw / 2, y - ph / 2, pw, ph, fill, stroke, 1.6, 6))
+        s.append(line(x - pw / 2, y - ph / 2 + 26, x + pw / 2, y - ph / 2 + 26, stroke, 1.0, marker=False))
+        s.append(text(x - pw / 2 + 10, y - ph / 2 + 19, pid, 13.5, stroke, "start", "bold"))
+        s.append(multiline(x, y + 12, name.split("\n"), 13.5, INK, weight="bold"))
 
-    # 数据存储
+    # 数据存储：3 个，右侧一列，与使用它的加工同行
     stores = [
-        ("D1", 90, 370, "楼盘 / 楼栋 / 户型数据表", GREEN),
-        ("D2", 480, 370, "房源（户）数据表", GREEN),
-        ("D3", 900, 370, "评估规则与权重表", GREEN),
-        ("D4", 1290, 370, "预约看房数据表", GREEN),
-        ("D5", 660, 840, "收藏记录表", GREEN),
+        ("D1", 1250, 150, "楼盘 / 房源数据表", GREEN),
+        ("D2", 1250, 400, "评估规则与权重表", GREEN),
+        ("D3", 1250, 900, "预约 / 收藏记录表", GREEN),
     ]
     for sid, x, y, name, fill in stores:
         s.append(cyclic_store(x, y, name, sid, fill))
 
-    # 外部实体
-    s.append(rect(60, 110, 170, 54, BLUE_L, BLUE_S, 1.5, 6))
-    s.append(multiline(145, 137, ["购房者", "（普通用户）"], 12.5, INK, weight="bold"))
-    s.append(rect(W - 230, 110, 170, 54, BLUE_L, BLUE_S, 1.5, 6))
-    s.append(multiline(W - 145, 137, ["置业顾问", "（后台管理员）"], 12.5, INK, weight="bold"))
-    s.append(rect(W / 2 - 85, 110, 170, 54, AMBER, AMBER_S, 1.5, 6))
-    s.append(multiline(W / 2, 137, ["楼盘运营方", "（数据维护）"], 12.5, INK, weight="bold"))
+    # 外部实体：3 个，左侧一列，与主要交互的加工同行
+    ents = [
+        (150, 150, ["楼盘运营方", "（数据维护）"]),
+        (150, 650, ["购房者", "（普通用户）"]),
+        (150, 900, ["置业顾问", "（后台管理员）"]),
+    ]
+    for ex, ey, lines_ in ents:
+        s.append(rect(ex - 95, ey - 29, 190, 58, BLUE_L, BLUE_S, 1.5, 6))
+        s.append(multiline(ex, ey, lines_, 12.5, INK, weight="bold"))
 
-    # ---- 数据流 ----
-    F = lambda a, b, t="", off=0: flow_label(s, a, b, t, off)
+    # ---- 数据流：共 10 条，全部正交走线，互不交叉 ----
+    # 经营方 -> 1
+    s.append(line(245, 150, 565, 150, LINE, 1.6))
+    s.append(text(405, 138, "楼盘 / 楼栋 / 户型数据", 11.5, SUB))
+    # 1 <-> D1
+    s.append(line(795, 150, 1150, 150, LINE, 1.6))
+    s.append(text(972, 138, "楼盘 / 房源数据（读写）", 11.5, SUB))
+    # 1 -> 2
+    s.append(line(680, 200, 680, 350, LINE, 1.6))
+    s.append(text(692, 282, "房源数据", 11.5, SUB, "start"))
+    # 2 <-> D2
+    s.append(line(795, 400, 1150, 400, LINE, 1.6))
+    s.append(text(972, 388, "评估规则与权重（读）", 11.5, SUB))
+    # 2 -> 3
+    s.append(line(680, 450, 680, 600, LINE, 1.6))
+    s.append(text(692, 532, "户型质量分", 11.5, SUB, "start"))
+    # 购房者 <-> 3
+    s.append(line(245, 650, 565, 650, LINE, 1.6))
+    s.append(text(405, 638, "筛选条件 / 房源列表 · 推荐结果", 11.5, SUB))
+    # D1 -> 3（经右侧通道下行，避让 D2）
+    s.append(path("M 1350 150 L 1440 150 L 1440 650 L 795 650", stroke=LINE, sw=1.6))
+    s.append(text(1110, 638, "房源记录（读）", 11.5, SUB))
+    # 购房者 -> 4（预约申请，经左下通道）
+    s.append(path("M 230 679 L 230 830 L 620 830 L 620 850", stroke=LINE, sw=1.6))
+    s.append(text(430, 820, "预约申请 / 确认通知", 11.5, SUB))
+    # 置业顾问 <-> 4
+    s.append(line(245, 900, 565, 900, LINE, 1.6))
+    s.append(text(405, 888, "工单处理 / 状态反馈", 11.5, SUB))
+    # 4 <-> D3
+    s.append(line(795, 900, 1150, 900, LINE, 1.6))
+    s.append(text(972, 888, "预约 / 收藏记录（读写）", 11.5, SUB))
 
-    # 购房者 -> 3
-    F((230, 137), (1120, 152), "筛选条件 / 关键词", -14)
-    # 购房者 -> 4
-    F((145, 164), (200, 512), "家庭结构 / 预算 / 偏好", -16)
-    # 购房者 -> 6
-    F((230, 150), (1360, 512), "预约申请信息", 22)
-    # 3 -> 购房者
-    F((1220, 152), (230, 128), "房源列表（分页）", 26)
-    # 4 -> 购房者
-    F((300, 512), (180, 190), "Top-N 推荐结果", 30)
-    # 6 -> 购房者
-    F((1220, 608), (240, 620), "预约确认与通知提醒", 0)
-
-    # 运营方 -> 1
-    F((W / 2 - 85, 152), (300, 152), "楼盘基础资料", -12)
-    # 置业顾问 -> 6
-    F((W - 145, 164), (1220, 512), "工单处理指令", -16)
-    # 1 -> D1/D2
-    s.append(line(240, 236, 90, 330, LINE, 1.4))
-    s.append(line(300, 248, 480, 330, LINE, 1.4))
-    s.append(text(150, 250, "写入", 11, SUB, "middle"))
-    s.append(text(410, 254, "写入", 11, SUB, "middle"))
-    # D1 -> 2
-    s.append(line(140, 410, 700, 250, LINE, 1.4))
-    s.append(text(360, 330, "户型几何与属性", 11.5, SUB, "middle"))
-    # D3 -> 2
-    s.append(line(900, 330, 790, 250, LINE, 1.4))
-    s.append(text(880, 282, "规则权重", 11, SUB, "middle"))
-    # D2 -> 3
-    s.append(line(560, 410, 1150, 250, LINE, 1.4))
-    s.append(text(900, 340, "房源记录", 11.5, SUB, "middle"))
-    # 2 -> D2
-    s.append(line(760, 248, 520, 330, LINE, 1.4))
-    s.append(text(700, 300, "回写质量分", 11, SUB, "middle"))
-    # 2 -> 5
-    s.append(line(760, 248, 760, 512, LINE, 1.6))
-    s.append(text(775, 400, "单户型评估报告", 11.5, SUB, "start"))
-    # 2 -> 4
-    s.append(line(700, 248, 380, 512, LINE, 1.4))
-    s.append(text(520, 400, "户型质量分", 11.5, SUB, "middle"))
-    # 3 -> 5
-    s.append(line(1180, 248, 840, 512, LINE, 1.4))
-    s.append(text(1030, 390, "入选户型集合", 11.5, SUB, "middle"))
-    # 5 -> 购房者
-    F((760, 512), (700, 172), "对比报告与选房建议", -22)
-    # 4 -> D5
-    s.append(line(300, 608, 620, 800, LINE, 1.4))
-    s.append(text(430, 720, "收藏记录", 11.5, SUB, "middle"))
-    # 6 -> D4
-    s.append(line(1220, 608, 1290, 830 - 470, LINE, 1.4))
-    s.append(text(1300, 460, "预约工单", 11.5, SUB, "start"))
-    # D4 -> 6
-    s.append(line(1260, 370 + 40, 1210, 512, LINE, 1.4))
-
-    s.append(rect(40, H - 56, W - 80, 40, "#fbfdff", LINE, 1.1, 6))
-    s.append(text(W / 2, H - 30, "说明：0 层数据流图将系统分解为 6 个主要加工，"
-                                "加工编号 1–6，数据存储编号 D1–D5；箭头旁标注数据流名称。", 11.5, SUB))
+    s.append(rect(40, H - 78, W - 80, 52, "#fbfdff", LINE, 1.1, 6))
+    s.append(text(W / 2, H - 56, "说明：本图将系统分解为 4 个主要加工（编号 1–4）"
+                                "和 3 个数据存储（D1–D3），箭头旁标注数据流名称。", 11.5, SUB))
+    s.append(text(W / 2, H - 36, "其中加工 3 涵盖选房检索、智能推荐与对比报告；"
+                                "D1 汇集楼盘 / 楼栋 / 户型 / 房源数据；D3 汇集预约与收藏记录。", 11.5, SUB))
 
     s.append(svg_close())
     return write_svg("fig1-4-0层数据流图", "".join(s))
@@ -1365,22 +1340,291 @@ def cyl_small(cx, cy, w, h, label) -> str:
             + text(cx, cy + 5, label, 10.5, INK, "middle"))
 
 
+# ================================================================== 图1.5 用例图
+def _actor(cx, cy, name, sub="") -> str:
+    """火柴人外部参与者。"""
+    out = [
+        f'<circle cx="{cx}" cy="{cy - 36}" r="11" fill="#ffffff" stroke="{LINE}" stroke-width="1.6"/>',
+        f'<line x1="{cx}" y1="{cy - 25}" x2="{cx}" y2="{cy + 8}" stroke="{LINE}" stroke-width="1.6"/>',
+        f'<line x1="{cx - 17}" y1="{cy - 13}" x2="{cx + 17}" y2="{cy - 13}" stroke="{LINE}" stroke-width="1.6"/>',
+        f'<line x1="{cx}" y1="{cy + 8}" x2="{cx - 13}" y2="{cy + 30}" stroke="{LINE}" stroke-width="1.6"/>',
+        f'<line x1="{cx}" y1="{cy + 8}" x2="{cx + 13}" y2="{cy + 30}" stroke="{LINE}" stroke-width="1.6"/>',
+        text(cx, cy + 50, name, 12.5, INK, "middle", "bold"),
+    ]
+    if sub:
+        out.append(text(cx, cy + 67, sub, 11, SUB, "middle"))
+    return "".join(out)
+
+
+def fig_use_case() -> Path:
+    W, H = 1360, 900
+    s = [svg_open(W, H)]
+    s.append(text(W / 2, 40, "系统用例图", 19, INK, "middle", "bold"))
+
+    # 系统边界
+    bx, by, bw, bh = 400, 78, 580, 756
+    s.append(rect(bx, by, bw, bh, "#ffffff", LINE, 1.6, 8))
+    s.append(text(bx + bw / 2, by + 34, "好房子选房与户型智能评估系统", 14.5, INK, "middle", "bold"))
+
+    ucs = [
+        ("UC-01", "浏览与筛选楼盘"),
+        ("UC-02", "查看户型智能评估"),
+        ("UC-03", "生成选房推荐"),
+        ("UC-04", "预约看房"),
+        ("UC-05", "管理收藏"),
+        ("UC-06", "后台调整评估权重"),
+    ]
+    cx, rx, ry = bx + bw / 2, 135, 34
+    ys = [by + 92 + i * 118 for i in range(6)]
+    for (uc, name), y in zip(ucs, ys):
+        s.append(ellipse(cx, y, rx, ry, PURPLE, LINE, 1.5))
+        s.append(text(cx, y - 7, uc, 10.5, SUB, "middle", "bold"))
+        s.append(text(cx, y + 14, name, 12.5, INK, "middle", "bold"))
+
+    # 参与者：购房者（左）关联 UC-01~05；置业顾问（右）关联 UC-06
+    ax = 200
+    for y in ys[:5]:
+        s.append(line(ax + 22, 406, cx - rx, y, LINE, 1.5))
+    s.append(_actor(ax, 406, "购房者", "（普通用户）"))
+    s.append(line(1160 - 22, ys[5], cx + rx, ys[5], LINE, 1.5))
+    s.append(_actor(1160, ys[5], "置业顾问", "（后台管理员）"))
+
+    # UC-03 include UC-02：生成推荐必须调用户型评估
+    s.append(path(f"M {cx} {ys[2] - ry} L {cx} {ys[1] + ry}", dash="5,4", sw=1.4))
+    s.append(text(cx + 10, (ys[1] + ys[2]) / 2 + 4, "«include»", 11, SUB, "start"))
+
+    s.append(text(W / 2, H - 24, "说明：参与者与用例的连线表示关联（association）；"
+                                "UC-03 生成选房推荐时包含（«include»）UC-02 户型智能评估。", 11.5, SUB))
+    s.append(svg_close())
+    return write_svg("fig1-5-用例图", "".join(s))
+
+
+# ================================================================== 图5.x 顺序图
+def _lifeline(x, y_top, y_bot, name, sub="", fill=BLUE, stroke=BLUE_S) -> str:
+    """顺序图生命线：顶部对象框 + 下方虚线。"""
+    out = [
+        rect(x - 95, y_top, 190, 54, fill, stroke, 1.5, 6),
+        text(x, y_top + 23, name, 13, INK, "middle", "bold"),
+    ]
+    if sub:
+        out.append(text(x, y_top + 41, sub, 10, stroke, "middle"))
+    out.append(line(x, y_top + 54, x, y_bot, stroke, 1.1, dash="7,6", marker=False))
+    return "".join(out)
+
+
+def _seq_msg(x1, x2, y, label, dash=None) -> str:
+    """顺序图消息：箭头 + 上方消息名。"""
+    out = [line(x1, y, x2, y, LINE, 1.5, dash=dash)]
+    if label:
+        out.append(text((x1 + x2) / 2, y - 9, label, 12, INK, "middle", "bold"))
+    return "".join(out)
+
+
+def _seq_self(x, y, label, h=34) -> str:
+    """顺序图自调用消息（折线）。"""
+    out = [path(f"M {x} {y} L {x + 74} {y} L {x + 74} {y + h} L {x + 6} {y + h}", sw=1.5)]
+    out.append(text(x + 84, y + h - 4, label, 11.5, INK, "start", "bold"))
+    return "".join(out)
+
+
+def _frag(x1, y1, x2, y2, kind, cond, fill="#fbfdff") -> str:
+    """顺序图组合片段（loop / alt）。"""
+    return (
+        f'<rect x="{x1:.1f}" y="{y1:.1f}" width="{x2 - x1:.1f}" height="{y2 - y1:.1f}" '
+        f'fill="{fill}" stroke="{LINE}" stroke-width="1.2" rx="4"/>'
+        f'<path d="M {x1:.1f} {y1:.1f} L {x1 + 62:.1f} {y1:.1f} L {x1 + 52:.1f} {y1 + 22:.1f} '
+        f'L {x1:.1f} {y1 + 22:.1f} Z" fill="{AMBER}" stroke="{LINE}" stroke-width="1.2"/>'
+        + text(x1 + 31, y1 + 16, kind, 11, AMBER_S, "middle", "bold")
+        + text(x1 + 70, y1 + 16, cond, 11, SUB, "start")
+    )
+
+
+def fig_seq_recommend() -> Path:
+    """顺序图：生成选房推荐（UC-03，含 «include» UC-02）。"""
+    W, H = 1560, 880
+    s = [svg_open(W, H)]
+    s.append(text(W / 2, 36, "顺序图：生成选房推荐（UC-03，含 «include» UC-02 户型智能评估）",
+                  18, INK, "middle", "bold"))
+
+    xs = [145, 395, 645, 895, 1145, 1395]
+    lanes = [
+        ("购房者", "«actor»", GREEN, GREEN_S),
+        ("前端 SPA", "app.js", BLUE, BLUE_S),
+        ("API 路由层", "server.py", TEAL, TEAL_S),
+        ("业务服务层", "HaoFangService", PURPLE, PURPLE_S),
+        ("推荐 / 评估引擎", "Advisor + LayoutEvaluator", AMBER, AMBER_S),
+        ("数据仓储层", "JsonStore", GRAY, GRAY_S),
+    ]
+    for x, (n, sub, f, st) in zip(xs, lanes):
+        s.append(_lifeline(x, 62, 820, n, sub, f, st))
+
+    A, B, C, D, E, F = xs
+    s.append(_seq_msg(A, B, 172, "① 提交选房需求（家庭结构 / 预算 / 偏好）"))
+    s.append(_seq_msg(B, C, 222, "② POST /api/advisor/recommend"))
+    s.append(_seq_msg(C, D, 272, "③ advise(profile, top_n=6)"))
+    s.append(_seq_msg(D, F, 322, "④ load_all()：房源 / 户型 / 楼栋"))
+    s.append(_seq_msg(F, D, 372, "⑤ 实体集合", dash="7,5"))
+
+    s.append(_frag(D - 130, 400, E + 140, 546, "loop", "[对每个候选户型]"))
+    s.append(_seq_msg(D, E, 456, "⑥ evaluate(layout)"))
+    s.append(_seq_msg(E, D, 506, "⑦ 六维得分 + 总分 + 等级", dash="7,5"))
+
+    s.append(_seq_msg(D, E, 584, "⑧ recommend()：加权匹配排序"))
+    s.append(_seq_msg(E, D, 634, "⑨ Top-N 推荐 + 选房建议", dash="7,5"))
+    s.append(_seq_msg(D, C, 684, "⑩ 推荐结果", dash="7,5"))
+    s.append(_seq_msg(C, B, 734, "⑪ HTTP 200 + JSON", dash="7,5"))
+    s.append(_seq_msg(B, A, 784, "⑫ 推荐卡片 + 匹配度 + 建议", dash="7,5"))
+
+    s.append(text(W / 2, 852, "说明：实线箭头为同步调用消息，虚线箭头为返回消息；"
+                              "loop 片段表示对每个候选户型重复执行评估（对应 UC-03 «include» UC-02）。",
+                  11.5, SUB))
+    s.append(svg_close())
+    return write_svg("fig5-1-顺序图-选房推荐", "".join(s))
+
+
+def fig_seq_appointment() -> Path:
+    """顺序图：预约看房（UC-04）。"""
+    W, H = 1560, 930
+    s = [svg_open(W, H)]
+    s.append(text(W / 2, 36, "顺序图：预约看房（UC-04）", 18, INK, "middle", "bold"))
+
+    xs = [180, 480, 780, 1080, 1380]
+    lanes = [
+        ("购房者", "«actor»", GREEN, GREEN_S),
+        ("前端 SPA", "app.js", BLUE, BLUE_S),
+        ("API 路由层", "server.py", TEAL, TEAL_S),
+        ("业务服务层", "HaoFangService", PURPLE, PURPLE_S),
+        ("数据仓储层", "JsonStore", GRAY, GRAY_S),
+    ]
+    for x, (n, sub, f, st) in zip(xs, lanes):
+        s.append(_lifeline(x, 62, 868, n, sub, f, st))
+
+    A, B, C, D, E = xs
+    s.append(_seq_msg(A, B, 172, "① 选择房源，填写看房人信息与看房时间"))
+    s.append(_seq_msg(B, C, 222, "② POST /api/appointments"))
+    s.append(_seq_msg(C, D, 272, "③ create_appointment(payload)"))
+    s.append(_seq_self(D, 318, "④ 校验：房源 / 姓名 / 手机号 / 时间"))
+
+    s.append(_frag(D - 150, 372, E + 130, 840, "alt", "[输入校验通过]"))
+    s.append(_seq_msg(D, E, 432, "⑤ upsert(appointment) 写入"))
+    s.append(_seq_msg(E, D, 482, "⑥ 写入成功", dash="7,5"))
+    s.append(_seq_msg(D, C, 532, "⑦ 工单（状态：待确认）", dash="7,5"))
+    s.append(_seq_msg(C, B, 582, "⑧ HTTP 200 + 预约确认", dash="7,5"))
+    s.append(_seq_msg(B, A, 632, "⑨ 预约成功提示", dash="7,5"))
+
+    s.append(line(D - 150, 676, E + 130, 676, LINE, 1.2, dash="6,5", marker=False))
+    s.append(text(E + 120, 670, "[否则]", 11, AMBER_S, "end", "bold"))
+    s.append(_seq_msg(D, C, 730, "⑩ 校验失败原因", dash="7,5"))
+    s.append(_seq_msg(C, B, 780, "⑪ HTTP 400 + 错误提示", dash="7,5"))
+    s.append(_seq_msg(B, A, 830, "⑫ 提示用户修正输入", dash="7,5"))
+
+    s.append(text(W / 2, 902, "说明：alt 片段表示互斥分支——校验通过则落库并返回预约工单；"
+                              "校验失败（房源不存在 / 手机号非 11 位 / 未选看房时间）返回 400 错误提示。",
+                  11.5, SUB))
+    s.append(svg_close())
+    return write_svg("fig5-2-顺序图-预约看房", "".join(s))
+
+
+# ================================================================== 图3.4 组件图
+def fig_component_diagram() -> Path:
+    """UML 组件图：模块（组件）及其依赖关系。"""
+    W, H = 1240, 820
+    s = [svg_open(W, H)]
+    s.append(text(W / 2, 32, "图3.4  系统组件图（模块依赖）", 19, INK, "middle", "bold"))
+
+    def comp(x, y, w, h, mid, name, detail, fill, stroke):
+        s.append(rect(x, y, w, h, fill, stroke, 1.7, 6))
+        s.append(rect(x, y, 46, 24, "#ffffff", stroke, 1.4, 4))
+        s.append(text(x + 23, y + 17, mid, 12, stroke, "middle", "bold"))
+        s.append(text(x + 58, y + 17, name, 13, INK, "start", "bold"))
+        s.append(text(x + 10, y + h - 12, detail, 10.5, SUB, "start"))
+
+    # ---- 表现层 / 接口层 / 业务门面 ----
+    comp(400, 58, 440, 60, "M8", "前端展示组件", "frontend/index.html · css/ · js/app.js", BLUE, BLUE_S)
+    comp(400, 148, 440, 60, "M7", "HTTP 接口组件", "backend/api/server.py — Router · 25 个端点", TEAL, TEAL_S)
+    comp(400, 238, 440, 60, "M3", "业务门面组件", "backend/services/haofang_service.py", GREEN, GREEN_S)
+
+    # ---- 业务服务 ----
+    comp(210, 340, 240, 84, "M4", "户型评估引擎", "evaluator.py — 六维评分 · 权重归一化", GREEN, GREEN_S)
+    comp(520, 340, 220, 84, "M5", "智能推荐顾问", "advisor.py — 五维加权 · 理由生成", PURPLE, PURPLE_S)
+    comp(810, 340, 240, 84, "M6", "排序算法组件", "sort_bench.py — 6 种算法 · 基准测试", AMBER, AMBER_S)
+
+    # ---- 数据访问 / 存储 ----
+    comp(400, 458, 440, 60, "M2", "数据仓储组件", "repositories/json_store.py — 原子写入 · 容错读取", AMBER, AMBER_S)
+    s.append(rect(400, 556, 440, 56, GRAY, GRAY_S, 1.5, 6))
+    s.append(text(620, 580, "数据存储  backend/data/*.json", 12.5, INK, "middle", "bold"))
+    s.append(text(620, 600, "projects · buildings · layouts · units · appointments · favorites", 10, SUB))
+
+    # ---- 领域模型（左侧公共依赖）----
+    s.append(rect(24, 238, 150, 378, PURPLE, PURPLE_S, 1.7, 6))
+    s.append(text(99, 268, "M1", 13, PURPLE_S, "middle", "bold"))
+    s.append(text(99, 290, "领域模型", 13, INK, "middle", "bold"))
+    s.append(text(99, 312, "entities.py", 10.5, SUB))
+    s.append(text(99, 336, "Project", 10.5, INK))
+    s.append(text(99, 354, "Building", 10.5, INK))
+    s.append(text(99, 372, "Layout / Room", 10.5, INK))
+    s.append(text(99, 390, "Unit", 10.5, INK))
+    s.append(text(99, 408, "Appointment", 10.5, INK))
+    s.append(text(99, 426, "Favorite", 10.5, INK))
+    s.append(text(99, 444, "UserProfile", 10.5, INK))
+    s.append(text(99, 470, "被上层共享", 10, SUB))
+    s.append(text(99, 486, "不依赖任何模块", 10, SUB))
+
+    # ---- 配置与启动（底部横条）----
+    s.append(rect(210, 640, 840, 54, BLUE_L, BLUE_S, 1.5, 6))
+    s.append(text(230, 662, "M9", 12.5, BLUE_S, "start", "bold"))
+    s.append(text(266, 662, "配置与启动组件", 12.5, INK, "start", "bold"))
+    s.append(text(266, 682, "config.py（权重/枚举常量）· main.py（启动与端口）· seed.py（演示数据）— 为各层提供常量与启动入口", 10.5, SUB, "start"))
+
+    # ---- 依赖箭头 ----
+    s.append(line(620, 118, 620, 148, LINE, 1.8))    # M8 -> M7
+    s.append(line(620, 208, 620, 238, LINE, 1.8))    # M7 -> M3
+    s.append(line(480, 298, 330, 340, LINE, 1.7))    # M3 -> M4
+    s.append(line(620, 298, 620, 340, LINE, 1.8))    # M3 -> M5
+    s.append(line(760, 298, 930, 340, LINE, 1.7))    # M3 -> M6
+    s.append(line(520, 382, 450, 382, LINE, 1.7))    # M5 -> M4
+    s.append(line(480, 298, 480, 458, LINE, 1.7))    # M3 -> M2
+    s.append(line(620, 518, 620, 556, LINE, 1.8))    # M2 -> 存储
+
+    # 领域模型：虚线依赖（避开框内文字，M5 走 M4 下方绕行）
+    s.append(line(210, 382, 174, 382, LINE, 1.3, dash="5,4"))
+    s.append(line(560, 424, 560, 444, LINE, 1.3, dash="5,4", marker=False))
+    s.append(line(560, 444, 174, 444, LINE, 1.3, dash="5,4"))
+    s.append(line(400, 488, 174, 488, LINE, 1.3, dash="5,4"))
+    s.append(text(196, 436, "«use»", 9, SUB, "start"))
+
+    # 图例
+    s.append(rect(40, 712, 1160, 46, "#fbfdff", LINE, 1.0, 6))
+    s.append(line(60, 735, 110, 735, LINE, 1.8, marker=True))
+    s.append(text(118, 739, "依赖（编译期 import）", 10.5, SUB, "start"))
+    s.append(line(300, 735, 350, 735, LINE, 1.3, dash="5,4", marker=True))
+    s.append(text(358, 739, "使用实体定义 «use»", 10.5, SUB, "start"))
+    s.append(text(620, 740, "约束：依赖方向自上而下，无循环依赖；M1 为纯数据定义，不被反向依赖", 10.5, SUB, "start"))
+
+    s.append(svg_close())
+    return write_svg("fig3-4-组件图", "".join(s))
+
+
 # ================================================================== 主流程
 FIGURES = [
     ("fig1-1-业务流程图", fig_business_flow),
     ("fig1-2-功能模块结构图", fig_function_tree),
     ("fig1-3-顶层数据流图", fig_dfd_top),
     ("fig1-4-0层数据流图", fig_dfd_level1),
+    ("fig1-5-用例图", fig_use_case),
     ("fig2-1-局部ER图-房源域", fig_er_local_house),
     ("fig2-2-局部ER图-用户域", fig_er_local_user),
     ("fig2-3-全局ER图", fig_er_global),
     ("fig3-1-软件体系结构图", fig_architecture),
     ("fig3-2-类图", fig_class_diagram),
     ("fig3-3-部署与运行视图", fig_deployment),
+    ("fig3-4-组件图", fig_component_diagram),
     ("fig4-1-评估算法流程图", fig_eval_flow),
     ("fig4-2-快速排序程序流程图", fig_quick_sort_flow),
     ("fig4-3-预约状态转换图", fig_state_diagram),
     ("fig4-4-预约校验判定表", fig_decision_table),
+    ("fig5-1-顺序图-选房推荐", fig_seq_recommend),
+    ("fig5-2-顺序图-预约看房", fig_seq_appointment),
 ]
 
 
