@@ -1,34 +1,52 @@
 import { catalogApi } from '../api/catalog.js';
 import { evaluationApi } from '../api/evaluation.js';
 import { fillSelect } from '../components/select.js';
-import { buildWeightSliders } from '../components/weights.js';
+import { buildEvWeightSliders, buildWeightSliders, formatWeightPct } from '../components/weights.js';
 import { state } from '../core/store.js';
 import { UI } from '../ui.js';
 
 const { $, el, esc, floorPlan, scoreBar } = UI;
 
+let evInitialized = false;
+let evRequestVersion = 0;
+
 /* ================= 户型智能评估 ================= */
 export async function renderEvaluate() {
   if (!state.meta) return;
-  if (!$('#evProject').options.length) {
+  if (!evInitialized) {
+    evInitialized = true;
     fillSelect($('#evProject'), state.projects.map((p) => ({ v: p.id, t: p.name })), '全部楼盘');
-    $('#evProject').onchange = loadEvLayouts;
+    $('#evProject').onchange = () => loadEvLayouts(true);
     buildWeightSliders();
+  } else if (!$('#evWeights').children.length) {
+    buildEvWeightSliders(state.evAppliedWeights || state.evWeights);
   }
-  await loadEvLayouts();
-  if (state.evLayoutId) await loadEvResult(state.evLayoutId);
+  await loadEvLayouts(true);
 }
 
-async function loadEvLayouts() {
+async function loadEvLayouts(loadCurrent = false) {
   const pid = $('#evProject').value;
   const lays = await catalogApi.layouts(pid || undefined);
   const list = $('#evLayoutList');
   list.innerHTML = '';
-  if (!lays.length) { list.appendChild(UI.empty('暂无户型')); return; }
+  if (!lays.length) {
+    list.appendChild(UI.empty('暂无户型'));
+    return;
+  }
+  if (!state.evLayoutId || !lays.some((l) => l.id === state.evLayoutId)) {
+    state.evLayoutId = lays[0].id;
+  }
   lays.forEach((l) => {
     list.appendChild(el('div', {
       class: 'layout-pick-item' + (l.id === state.evLayoutId ? ' active' : ''),
-      onclick: () => { state.evLayoutId = l.id; loadEvLayouts(); loadEvResult(l.id); },
+      'data-layout-id': l.id,
+      onclick: () => {
+        state.evLayoutId = l.id;
+        list.querySelectorAll('.layout-pick-item').forEach((item) => {
+          item.classList.toggle('active', item.dataset.layoutId === l.id);
+        });
+        loadEvResult(l.id);
+      },
     }, [
       el('div', { class: 'lp-name', text: l.name }),
       el('div', { class: 'lp-meta' }, [
@@ -37,28 +55,37 @@ async function loadEvLayouts() {
       ]),
     ]));
   });
-  if (!state.evLayoutId && lays.length) {
-    state.evLayoutId = lays[0].id;
-    loadEvLayouts();
+  if (loadCurrent && state.evLayoutId) {
     await loadEvResult(state.evLayoutId);
   }
 }
 
 async function loadEvResult(lid) {
+  const version = ++evRequestVersion;
   const box = $('#evResult');
   box.innerHTML = '';
-  box.appendChild(UI.loading());
+  box.appendChild(UI.loading(state.evAppliedWeights ? '正在按当前权重计算…' : '正在加载…'));
   try {
-    const r = await evaluationApi.evaluateLayout(lid);
+    let r;
+    if (state.evAppliedWeights) {
+      const res = await evaluationApi.compareLayouts([lid], state.evAppliedWeights);
+      if (version !== evRequestVersion) return;
+      r = res.reports[0];
+      r.layout = res.layouts[0];
+    } else {
+      r = await evaluationApi.evaluateLayout(lid);
+      if (version !== evRequestVersion) return;
+    }
     box.innerHTML = '';
     buildEvResult(box, r);
   } catch (e) {
+    if (version !== evRequestVersion) return;
     box.innerHTML = '';
     box.appendChild(UI.empty(e.message));
   }
 }
 
-function buildEvResult(box, r, weights) {
+function buildEvResult(box, r) {
   const l = r.layout;
   box.appendChild(el('div', { class: 'ev-head' }, [
     el('div', { class: 'ev-score-big', style: `background:${r.color}` }, [
@@ -79,7 +106,7 @@ function buildEvResult(box, r, weights) {
   r.dimensions.forEach((d) => {
     dl.appendChild(el('div', { class: 'ev-dim' }, [
       el('div', { class: 'ev-dim-head' }, [
-        el('div', { class: 'ev-dim-name' }, [d.name, el('span', { class: 'w', text: `权重 ${(d.weight * 100).toFixed(0)}%　加权贡献 ${d.weighted} 分` })]),
+        el('div', { class: 'ev-dim-name' }, [d.name, el('span', { class: 'w', text: `权重 ${formatWeightPct(d.weight)}　加权贡献 ${d.weighted} 分` })]),
         el('div', { class: 'ev-dim-score', style: `color:${UI.scoreColor(d.score)}`, text: d.score }),
       ]),
       scoreBar(d.score),
@@ -104,25 +131,34 @@ function buildEvResult(box, r, weights) {
 
 async function applyWeights() {
   if (!state.evLayoutId) return;
+  const sum = Object.values(state.evWeights || {}).reduce((a, b) => a + Number(b || 0), 0);
+  if (sum <= 0) {
+    UI.toast('权重不能全为 0，至少需保留一个大于 0 的维度', true);
+    return;
+  }
+  const version = ++evRequestVersion;
   const box = $('#evResult');
   box.innerHTML = '';
   box.appendChild(UI.loading('正在按新权重重新计算…'));
+  const snapshot = Object.assign({}, state.evWeights);
   try {
     // 通过对比接口的 weights 参数复用同一套权重归一化逻辑，
-    // 同时把权重缓存到 state，供户型对比页共享。
-    const res = await evaluationApi.compareLayouts([state.evLayoutId], state.evWeights);
+    // 同时把已应用权重缓存到 state，供切换户型与户型对比页共享。
+    const res = await evaluationApi.compareLayouts([state.evLayoutId], snapshot);
+    if (version !== evRequestVersion) return;
+    state.evAppliedWeights = Object.assign({}, snapshot);
     box.innerHTML = '';
     const r = res.reports[0];
     r.layout = res.layouts[0];
     buildEvResult(box, r);
-    const names = Object.keys(state.evWeights).filter((k) => state.evWeights[k] > 0);
-    UI.toast(`已按新权重重新评估（${names.length} 个维度参与加权）`);
+    const activeDims = r.dimensions.filter((d) => d.weight > 0);
+    UI.toast(`已按新权重重新评估（${activeDims.length} 个维度参与加权，总权重 100%）`);
   } catch (e) {
+    if (version !== evRequestVersion) return;
     box.innerHTML = '';
     box.appendChild(UI.empty(e.message));
   }
 }
-
 
 export function bindEvaluation() {
   // 评估权重
@@ -130,8 +166,12 @@ export function bindEvaluation() {
     if (!state.evLayoutId) { UI.toast('请先选择一个户型', true); return; }
     applyWeights();
   });
-  $('#btnResetWeights').addEventListener('click', () => {
-    buildWeightSliders();
-    applyWeights();
+  $('#btnResetWeights').addEventListener('click', async () => {
+    state.evAppliedWeights = null;
+    buildEvWeightSliders();
+    if (state.evLayoutId) {
+      await loadEvResult(state.evLayoutId);
+      UI.toast('已恢复默认权重并重新评估');
+    }
   });
 }

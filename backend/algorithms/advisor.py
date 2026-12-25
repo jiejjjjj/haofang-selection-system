@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 
 from backend import config as C
 from backend.models.entities import Building, Layout, Unit, UserProfile
-from backend.algorithms.evaluator import LayoutEvaluator, _clamp, _lerp_score
+from backend.algorithms.evaluator import LayoutEvaluator, _clamp, _lerp_score, _normalize_map
 
 def normalize_advisor_weights(weights: Optional[Dict[str, float]] = None) -> Dict[str, float]:
     """归一化顾问推荐权重。"""
@@ -23,8 +23,7 @@ def normalize_advisor_weights(weights: Optional[Dict[str, float]] = None) -> Dic
         picked = {k: float(v) for k, v in weights.items() if k in base and float(v) >= 0}
         if picked and sum(picked.values()) > 0:
             base.update(picked)
-    total = sum(base.values()) or 1.0
-    return {k: round(v / total, 6) for k, v in base.items()}
+    return _normalize_map(base, C.DEFAULT_ADVISOR_WEIGHTS)
 
 
 # =================================================================== 契合度子项
@@ -177,6 +176,23 @@ class Advisor:
             s_ori, r_ori = fit_orientation(u.orientation, profile.prefer_orientation)
 
             w = self.weights
+            dims = [
+                {"key": "quality", "name": "户型质量", "score": q,
+                 "weight": w["quality"], "weighted": round(q * w["quality"], 2),
+                 "reason": f"户型智能评估综合得分 {q} 分。"},
+                {"key": "budget", "name": "预算契合", "score": s_budget,
+                 "weight": w["budget"], "weighted": round(s_budget * w["budget"], 2),
+                 "reason": r_budget},
+                {"key": "area", "name": "面积契合", "score": s_area,
+                 "weight": w["area"], "weighted": round(s_area * w["area"], 2),
+                 "reason": r_area},
+                {"key": "floor", "name": "楼层契合", "score": s_floor,
+                 "weight": w["floor"], "weighted": round(s_floor * w["floor"], 2),
+                 "reason": r_floor},
+                {"key": "orientation", "name": "朝向契合", "score": s_ori,
+                 "weight": w["orientation"], "weighted": round(s_ori * w["orientation"], 2),
+                 "reason": r_ori},
+            ]
             total = (
                 q * w["quality"]
                 + s_budget * w["budget"]
@@ -184,6 +200,7 @@ class Advisor:
                 + s_floor * w["floor"]
                 + s_ori * w["orientation"]
             )
+            match_reasons, tradeoffs, reason_summary = self._item_rationale(dims)
 
             items.append({
                 "unit": u.to_dict(),
@@ -192,22 +209,14 @@ class Advisor:
                 "quality": q,
                 "grade": quality_cache[u.layout_id]["grade"],
                 "score": round(total, 1),
-                "dimensions": [
-                    {"key": "quality", "name": "户型质量", "score": q,
-                     "weight": w["quality"], "reason": f"户型智能评估综合得分 {q} 分。"},
-                    {"key": "budget", "name": "预算契合", "score": s_budget,
-                     "weight": w["budget"], "reason": r_budget},
-                    {"key": "area", "name": "面积契合", "score": s_area,
-                     "weight": w["area"], "reason": r_area},
-                    {"key": "floor", "name": "楼层契合", "score": s_floor,
-                     "weight": w["floor"], "reason": r_floor},
-                    {"key": "orientation", "name": "朝向契合", "score": s_ori,
-                     "weight": w["orientation"], "reason": r_ori},
-                ],
+                "dimensions": dims,
+                "match_reasons": match_reasons,
+                "tradeoffs": tradeoffs,
+                "reason_summary": reason_summary,
                 "area_hint": [area_lo, area_hi],
             })
 
-        items.sort(key=lambda x: -x["score"])
+        items.sort(key=lambda x: (-x["score"], -x["quality"], x["unit"]["total_price"], x["unit"]["id"]))
         top = items[:top_n]
 
         return {
@@ -217,6 +226,56 @@ class Advisor:
             "recommendations": top,
             "advice": self._advice(profile, top, len(items)),
         }
+
+    @staticmethod
+    def _item_rationale(dims: List[Dict[str, Any]]):
+        """基于实际分项得分与加权贡献生成匹配依据（>=2 项）与需权衡条件（>=1 项）。"""
+        order = {d["key"]: idx for idx, d in enumerate(dims)}
+        by_contrib = sorted(dims, key=lambda d: (-d["weighted"], -d["score"], order[d["key"]]))
+        picked_major = by_contrib[:2]
+        if len(by_contrib) > 2 and by_contrib[2]["score"] >= 85 and by_contrib[2]["weighted"] >= 12:
+            picked_major = by_contrib[:3]
+
+        major_keys = {d["key"] for d in picked_major}
+        match_reasons = [
+            {
+                "key": d["key"],
+                "name": d["name"],
+                "score": d["score"],
+                "weight": d["weight"],
+                "weighted": d["weighted"],
+                "text": f"{d['name']}（{d['score']}分，加权贡献 {d['weighted']} 分）：{d['reason']}",
+            }
+            for d in picked_major
+        ]
+
+        by_weak = sorted(dims, key=lambda d: (d["score"], d["weighted"], order[d["key"]]))
+        weak_dims = [d for d in by_weak if d["score"] < 80][:2]
+        if not weak_dims:
+            # 若五项均在 80 分以上，仍指出相对最低的一项作为权衡参考
+            fallback = next((d for d in by_weak if d["key"] not in major_keys), by_weak[0])
+            weak_dims = [fallback]
+
+        tradeoffs = [
+            {
+                "key": d["key"],
+                "name": d["name"],
+                "score": d["score"],
+                "weight": d["weight"],
+                "weighted": d["weighted"],
+                "text": (
+                    f"{d['name']}（{d['score']}分，相对偏低）：{d['reason']}"
+                    if d["score"] < 80
+                    else f"{d['name']}（{d['score']}分，五项中相对偏弱）：{d['reason']}"
+                ),
+            }
+            for d in weak_dims
+        ]
+        summary = (
+            "主要贡献：" + " ".join(m["text"] for m in match_reasons)
+            + " 需权衡：" + " ".join(t["text"] for t in tradeoffs)
+        )
+        return match_reasons, tradeoffs, summary
 
     # ---------------------------------------------------------- 建议文本
     @staticmethod
@@ -239,17 +298,14 @@ class Advisor:
             f"{l['name']}，建筑面积 {l['building_area']:.1f}㎡，"
             f"总价 {u['total_price'] / 10000:.1f} 万元，推荐得分 {best['score']} 分。",
         ]
-        # 优势项
-        strong = [d for d in best["dimensions"] if d["score"] >= 85]
-        if strong:
+        # 匹配依据与需权衡条件（直接对应首选房源实际得分）
+        if best.get("match_reasons"):
             lines.append(
-                "该房源在" + "、".join(f"{d['name']}（{d['score']}分）" for d in strong)
-                + "方面契合度较高。"
+                "主要匹配依据：" + "；".join(m["text"] for m in best["match_reasons"])
             )
-        weak = [d for d in best["dimensions"] if d["score"] < 70]
-        if weak:
+        if best.get("tradeoffs"):
             lines.append(
-                "需要留意的是" + "、".join(f"{d['name']}（{d['score']}分）" for d in weak) + "。"
+                "需要权衡条件：" + "；".join(t["text"] for t in best["tradeoffs"])
             )
         lines.append("")
         lines.append("备选方案：")

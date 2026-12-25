@@ -2,7 +2,7 @@ import { catalogApi } from '../api/catalog.js';
 import { unitsApi } from '../api/units.js';
 import { renderPager } from '../components/pager.js';
 import { fillSelect, fillAlgoSelect } from '../components/select.js';
-import { toggleCompare } from '../components/selection.js';
+import { clearCompareSelection, toggleCompare } from '../components/selection.js';
 import { showUnitDetail } from '../components/unit-detail.js';
 import { goto } from '../core/router.js';
 import { state } from '../core/store.js';
@@ -200,8 +200,7 @@ export function bindUnits() {
   });
   $('#fCompareMode').addEventListener('change', (e) => {
     state.compareMode = e.target.checked;
-    state.compareIds = [];
-    $('#btnGoCompare').style.display = 'none';
+    clearCompareSelection();
     doSearch(state.unitQuery.page || 1);
   });
   $('#btnGoCompare').addEventListener('click', () => { goto('compare'); });

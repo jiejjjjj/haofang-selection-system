@@ -1,6 +1,7 @@
 import { evaluationApi } from '../api/evaluation.js';
 import { fillSelect } from '../components/select.js';
 import { showUnitDetail } from '../components/unit-detail.js';
+import { buildAdvisorWeightSliders, formatWeightPct } from '../components/weights.js';
 import { state } from '../core/store.js';
 import { quickAppoint } from './appointments.js';
 import { UI } from '../ui.js';
@@ -11,6 +12,9 @@ const { $, el, scoreBar } = UI;
 export async function renderAdvisor() {
   if (!state.meta) return;
   const ad = state.meta.rules.advisor;
+  if (!$('#adWeights').children.length) {
+    buildAdvisorWeightSliders();
+  }
   if (!$('#adFamily').options.length) {
     fillSelect($('#adFamily'), ad.families.map((f) => ({ v: f, t: f })));
     fillSelect($('#adOrientation'), ad.orientations.map((o) => ({ v: o, t: o + '向' })));
@@ -61,8 +65,13 @@ async function runAdvisor() {
       el('div', { class: 'advice-box', text: res.advice }),
     ]));
     const panel = el('div', { class: 'panel' }, [
-      el('h3', { class: 'panel-title' }, ['推荐房源清单', el('span', { class: 'hint', text: `按推荐得分排序` })]),
+      el('h3', { class: 'panel-title' }, ['推荐房源清单', el('span', { class: 'hint', text: '按推荐得分排序' })]),
     ]);
+    if (!res.recommendations.length) {
+      panel.appendChild(UI.empty('当前筛选条件下暂无可推荐房源，建议放宽预算上限、减少最少卧室数或调整朝向与楼层偏好'));
+      box.appendChild(panel);
+      return;
+    }
     const list = el('div', { class: 'rec-list' });
     res.recommendations.forEach((it, i) => {
       const u = it.unit, l = it.layout;
@@ -79,7 +88,7 @@ async function runAdvisor() {
       it.dimensions.forEach((d) => {
         dims.appendChild(el('div', { class: 'rec-dim' }, [
           el('div', { class: 'rd-head' }, [
-            el('span', { text: `${d.name}（权重 ${(d.weight * 100).toFixed(0)}%）` }),
+            el('span', { text: `${d.name}（权重 ${formatWeightPct(d.weight)} · 加权 ${d.weighted} 分）` }),
             el('b', { style: `color:${UI.scoreColor(d.score)}`, text: d.score }),
           ]),
           scoreBar(d.score),
@@ -87,6 +96,22 @@ async function runAdvisor() {
         ]));
       });
       main.appendChild(dims);
+
+      const reasons = it.match_reasons || [];
+      const tradeoffs = it.tradeoffs || [];
+      if (reasons.length || tradeoffs.length) {
+        main.appendChild(el('div', { class: 'ev-summary', style: 'margin-top:10px' }, [
+          el('div', { class: 'ev-sumbox rec-match-reasons' }, [
+            el('h4', { text: '匹配依据（主要贡献）' }),
+            el('ul', {}, reasons.map((m) => el('li', { text: m.text }))),
+          ]),
+          el('div', { class: 'ev-sumbox rec-tradeoffs' }, [
+            el('h4', { text: '需权衡条件（相对不足）' }),
+            el('ul', {}, tradeoffs.map((t) => el('li', { text: t.text }))),
+          ]),
+        ]));
+      }
+
       item.appendChild(main);
       item.appendChild(el('div', { class: 'rec-side' }, [
         el('div', { class: 'rec-score-big', text: it.score }),
@@ -98,15 +123,11 @@ async function runAdvisor() {
     });
     panel.appendChild(list);
     box.appendChild(panel);
-    if (!res.recommendations.length) {
-      box.appendChild(el('div', { class: 'panel' }, UI.empty('没有符合条件的房源，请放宽预算或减少卧室数要求')));
-    }
   } catch (e) {
     box.innerHTML = '';
     box.appendChild(el('div', { class: 'panel' }, UI.empty(e.message)));
   }
 }
-
 
 export function bindAdvisor() {
   // 顾问

@@ -1,10 +1,28 @@
 import { catalogApi } from '../api/catalog.js';
 import { evaluationApi } from '../api/evaluation.js';
-import { toggleCompare } from '../components/selection.js';
+import {
+  clearCompareSelection,
+  invalidateCompareResult,
+  syncCompareActions,
+  toggleCompare,
+} from '../components/selection.js';
+import { formatWeightPct } from '../components/weights.js';
 import { state } from '../core/store.js';
 import { UI } from '../ui.js';
 
 const { $, el, floorPlan } = UI;
+
+let compareVersion = 0;
+
+function syncCompareHash() {
+  if (state.currentView !== 'compare') return;
+  const target = state.compareIds.length >= 2
+    ? `#compare=${state.compareIds.join(',')}`
+    : '#compare';
+  if (location.hash !== target) {
+    history.replaceState(null, '', target);
+  }
+}
 
 /* ================= 户型对比 ================= */
 export async function renderCompare() {
@@ -15,9 +33,10 @@ export async function renderCompare() {
   // 支持深链：#compare=L001,L002 直接指定要对比的户型
   const m = (location.hash || '').match(/^#compare=([\w,\-]+)$/);
   if (m) {
-    const ids = m[1].split(',').filter((x) => lays.some((l) => l.id === x));
+    const ids = m[1].split(',').filter((x) => lays.some((l) => l.id === x)).slice(0, state.meta.max_compare);
     if (ids.length >= 2 && ids.join() !== state.compareIds.join()) {
-      state.compareIds = ids.slice(0, state.meta.max_compare);
+      state.compareIds = ids;
+      invalidateCompareResult();
     }
   }
 
@@ -27,8 +46,10 @@ export async function renderCompare() {
     const on = state.compareIds.indexOf(l.id) >= 0;
     wrap.appendChild(el('div', {
       class: 'cmp-card' + (on ? ' on' : ''),
+      'data-layout-id': l.id,
       onclick: () => {
-        toggleCompare(l.id, !on);
+        if (!toggleCompare(l.id, !on)) return;
+        syncCompareHash();
         renderCompare();
       },
     }, [
@@ -40,8 +61,13 @@ export async function renderCompare() {
     ]));
   });
   $('#compareHint').textContent = `已选 ${state.compareIds.length} / ${state.meta.max_compare} 个户型`;
-  if (state.compareIds.length >= 2) await loadCompare();
-  else {
+  syncCompareActions();
+  if (state.compareIds.length >= 2) {
+    syncCompareHash();
+    await loadCompare();
+  } else {
+    ++compareVersion;
+    invalidateCompareResult();
     const box = $('#compareResult');
     box.innerHTML = '';
     box.appendChild(el('div', { class: 'panel' }, UI.empty('请至少选择 2 个户型后生成对比报告')));
@@ -49,14 +75,18 @@ export async function renderCompare() {
 }
 
 async function loadCompare() {
+  const version = ++compareVersion;
+  const idsSnapshot = [...state.compareIds];
+  invalidateCompareResult();
   const box = $('#compareResult');
   box.innerHTML = '';
   box.appendChild(UI.loading('正在生成对比分析…'));
   try {
-    const res = await evaluationApi.compareLayouts(state.compareIds, state.evWeights);
+    const res = await evaluationApi.compareLayouts(idsSnapshot, state.evAppliedWeights || undefined);
+    if (version !== compareVersion || idsSnapshot.join(',') !== state.compareIds.join(',')) return;
     state.compareResult = res;
+    syncCompareActions();
     box.innerHTML = '';
-    const names = res.layouts.map((l) => l.name);
 
     // 概览
     const ovPanel = el('div', { class: 'panel' }, [el('h3', { class: 'panel-title', text: '综合对比总览' })]);
@@ -70,10 +100,11 @@ async function loadCompare() {
     ])]);
     tbl.appendChild(thead);
     const tb = el('tbody');
+    const champions = res.champions || [res.champion];
     tb.appendChild(el('tr', {}, [
       el('td', { text: '综合得分' }),
       ...res.reports.map((r) => el('td', {
-        class: r.layout_id === res.champion ? 'best' : '',
+        class: champions.includes(r.layout_id) ? 'best' : '',
         style: `color:${r.color};font-weight:700`,
         text: `${r.total} 分（${r.grade}）`,
       })),
@@ -103,12 +134,20 @@ async function loadCompare() {
     dt.appendChild(el('thead', {}, [el('tr', {}, [
       el('th', { text: '评估维度（权重）' }),
       ...res.layouts.map((l) => el('th', { text: l.name.split(' · ')[0] })),
+      el('th', { text: '最高-最低差值' }),
+      el('th', { text: '领先户型' }),
     ])]));
     const dtb = el('tbody');
     res.matrix.forEach((row) => {
+      const leaderNames = row.leader_names || [];
+      const leaderText = row.tied
+        ? `${leaderNames.join('、')}（并列）`
+        : (leaderNames[0] || '—');
       dtb.appendChild(el('tr', {}, [
-        el('td', { text: `${row.name}（${(row.weight * 100).toFixed(0)}%）` }),
+        el('td', { text: `${row.name}（${formatWeightPct(row.weight)}）` }),
         ...row.scores.map((s) => el('td', { class: s.best ? 'best' : '', text: s.value })),
+        el('td', { text: `${row.gap} 分` }),
+        el('td', { text: leaderText }),
       ]));
     });
     dt.appendChild(dtb);
@@ -136,20 +175,37 @@ async function loadCompare() {
     planPanel.appendChild(grid);
     box.appendChild(planPanel);
   } catch (e) {
+    if (version !== compareVersion) return;
+    invalidateCompareResult();
     box.innerHTML = '';
     box.appendChild(el('div', { class: 'panel' }, UI.empty(e.message)));
   }
 }
 
 function exportCompare() {
-  if (!state.compareResult) { UI.toast('请先生成对比报告', true); return; }
   const res = state.compareResult;
+  if (!res || state.compareIds.length < 2
+      || res.layouts.map((l) => l.id).join(',') !== state.compareIds.join(',')) {
+    UI.toast('请先生成对比报告', true);
+    return;
+  }
   const lines = ['肇庆市“好房子”项目 户型对比报告', '='.repeat(40), ''];
   lines.push('一、对比户型');
   res.layouts.forEach((l, i) => lines.push(`  ${i + 1}. ${l.name}`));
   lines.push('');
-  lines.push('二、综合排名');
+  lines.push('二、采用权重');
+  lines.push('  ' + res.matrix.map((row) => `${row.name} ${formatWeightPct(row.weight)}`).join(' / '));
+  lines.push('');
+  lines.push('三、综合排名');
   res.ranking.forEach((r) => lines.push(`  第${r.rank}名 ${r.layout_name} — ${r.total} 分（${r.grade}）`));
+  lines.push('');
+  lines.push('四、分维度差距与领先户型');
+  res.matrix.forEach((row) => {
+    const leaderText = row.tied
+      ? `${row.leader_names.join('、')}（并列）`
+      : row.leader_names[0];
+    lines.push(`  ${row.name}（${formatWeightPct(row.weight)}）：差值 ${row.gap} 分，领先：${leaderText}`);
+  });
   lines.push('');
   lines.push(res.report_text);
   lines.push('');
@@ -163,17 +219,19 @@ function exportCompare() {
   UI.toast('报告已导出');
 }
 
-
 export function bindComparison() {
   // 对比
   $('#btnCompare').addEventListener('click', () => {
     if (state.compareIds.length < 2) { UI.toast('请至少选择 2 个户型', true); return; }
+    syncCompareHash();
     loadCompare();
   });
   $('#btnClearCompare').addEventListener('click', () => {
-    state.compareIds = [];
-    state.compareResult = null;
+    ++compareVersion;
+    clearCompareSelection();
+    syncCompareHash();
     renderCompare();
   });
   $('#btnExportCompare').addEventListener('click', exportCompare);
+  syncCompareActions();
 }

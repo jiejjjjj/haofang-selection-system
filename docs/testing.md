@@ -112,3 +112,25 @@ python -B -m scripts.benchmark_http
 | --- | ---: | ---: |
 | GET /api/units?page=1&page_size=20 | 20.92 ms | 27.52 ms |
 | POST /api/advisor/recommend，空偏好，前 5 项 | 56.83 ms | 71.73 ms |
+
+## 评估、对比与推荐一致性回归（#3 #6 #11 #12 #13 #14）
+
+测试文件：`tests/test_decision_flow.py`（权重契约与归一化精度、分维度差值与并列说明、固定样本独立复算与推荐理由对齐、跨接口 HTTP 一致性）、`scripts/verify_decision_ui.mjs`（Edge 无头浏览器 CDP 端到端回归，使用临时目录隔离数据）。
+
+```text
+python -B -m unittest discover -s tests -v
+Ran 110 tests in 10.862s -> OK
+
+node scripts/verify_decision_ui.mjs
+SUMMARY: 10/10 passed
+```
+
+| 覆盖点 | 用例 / 验证结果 |
+| --- | --- |
+| #11 默认权重、部分维度默认补齐、归一化总和误差 `< 0.00001`、逐维复算、负值/全零/未知键返回 400 | `TestWeightContract`、`TestDecisionHttpConsistency.test_compare_weight_validation_and_recalculation` |
+| #12 两套/四套户型同权重对比、各维度差值与领先户型（全并列与部分并列列出全部领先者）、单户型重评 | `TestComparisonGapsAndTies`、`verify_decision_ui.mjs` |
+| #13 每套推荐含至少两项主要贡献与一项相对不足（引用实际预算/面积/朝向）、改偏好不改户型质量分、空状态 | `TestAdvisorRationaleAndRegression`、`TestDecisionHttpConsistency.test_advisor_http_reasons_and_empty` |
+| #14 单评与对比默认权重分项及总分一致、固定样本独立复算与并列稳定顺序 | `TestDecisionHttpConsistency.test_single_evaluate_matches_compare_default_weights`、`TestAdvisorRationaleAndRegression` |
+| #3 首次进入评估页显示 6 项权重滑块与归一化提示，改采光权重为 50% 应用（91.4→89.5）后切换户型再切回仍为 50%/89.5，恢复默认还原为 24%/91.4 | `verify_decision_ui.mjs`（4/4 通过） |
+| #6 分享链接 `#compare=L001,L002` 移除一项后旧报告清空且导出禁用；清空后刷新 URL 保持 `#compare` 且选择为空；重选 `L004,L006` 导出 TXT 仅含新户型与分维度差距 | `verify_decision_ui.mjs`（4/4 通过） |
+| #13 浏览器端推荐卡片展示匹配依据与需权衡条件，极低预算触发空状态提示 | `verify_decision_ui.mjs`（2/2 通过） |
