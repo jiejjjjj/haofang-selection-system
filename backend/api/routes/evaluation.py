@@ -1,4 +1,5 @@
 from backend import config as C
+from backend.algorithms.evaluator import validate_rule_weights
 from backend.core.response import ok, fail, InvalidRequest
 from backend.core.validation import positive, number, strings, weights
 
@@ -13,7 +14,13 @@ def layout_compare(service, params, query, body):
         return fail("请选择要对比的户型")
     if len(ids) > C.MAX_COMPARE:
         return fail(f"最多对比 {C.MAX_COMPARE} 个户型")
-    return ok(service.evaluation.compare_layouts(ids, weights(body.get("weights"))))
+    raw_weights = weights(body.get("weights"))
+    if raw_weights is not None:
+        try:
+            raw_weights = validate_rule_weights(raw_weights)
+        except ValueError as exc:
+            raise InvalidRequest(str(exc))
+    return ok(service.evaluation.compare_layouts(ids, raw_weights))
 
 
 def unit_evaluate(service, params, query, body):

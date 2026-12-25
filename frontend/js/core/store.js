@@ -10,6 +10,7 @@ export const state = {
   compareResult: null,
   evLayoutId: null,
   evWeights: null,
+  evAppliedWeights: null,
   adWeights: null,
   currentView: 'home',
 };

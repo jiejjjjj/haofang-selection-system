@@ -41,23 +41,65 @@ def _lerp_score(v: float, lo: float, hi: float, s_lo: float, s_hi: float) -> flo
     return s_lo + t * (s_hi - s_lo)
 
 
-def normalize_weights(weights: Optional[Dict[str, float]] = None) -> Dict[str, float]:
+def validate_rule_weights(weights: Optional[Dict[str, float]] = None) -> Dict[str, float]:
+    """严格校验并归一化六维度评估权重，供 HTTP 接口层使用。
+
+    规则：
+    - 未传或为空字典时返回默认权重；
+    - 出现未知维度键时抛出 ValueError；
+    - 出现负数时抛出 ValueError；
+    - 缺失维度按默认权重补齐；
+    - 若传入权重全部为 0 或合并后总和 <= 0，抛出 ValueError；
+    - 归一化后保留 6 位小数并将舍入残差归入最大项，保证总和误差 < 1e-6。
+    """
+    if not weights:
+        return dict(C.DEFAULT_RULE_WEIGHTS)
+    known = set(C.DEFAULT_RULE_WEIGHTS.keys())
+    unknown = [k for k in weights.keys() if k not in known]
+    if unknown:
+        raise ValueError(f"存在未知的权重维度：{', '.join(unknown)}")
+    parsed: Dict[str, float] = {}
+    for k, v in weights.items():
+        fv = float(v)
+        if fv < 0:
+            raise ValueError(f"权重 {k} 不能为负数")
+        parsed[k] = fv
+    if sum(parsed.values()) <= 0:
+        raise ValueError("权重不能全为 0，至少需有一个维度大于 0")
+    base = dict(C.DEFAULT_RULE_WEIGHTS)
+    base.update(parsed)
+    return _normalize_map(base, C.DEFAULT_RULE_WEIGHTS)
+
+
+def _normalize_map(values: Dict[str, float], fallback: Dict[str, float]) -> Dict[str, float]:
+    """将非负权重映射归一化至总和为 1.0（误差 < 1e-6）。"""
+    total = sum(values.values())
+    if total <= 0:
+        return dict(fallback)
+    norm = {k: round(v / total, 6) for k, v in values.items()}
+    diff = round(1.0 - sum(norm.values()), 6)
+    if diff:
+        top_k = max(norm, key=lambda k: norm[k])
+        norm[top_k] = round(norm[top_k] + diff, 6)
+    return norm
+
+
+def normalize_weights(weights: Optional[Dict[str, float]] = None, strict: bool = False) -> Dict[str, float]:
     """校验并归一化权重。
 
-    - 未传则用默认权重；
-    - 只识别已知维度，非法维度忽略；
-    - 全部为 0 或全非法时回退到默认权重；
-    - 归一化保证加和为 1.0。
+    - strict=True 时调用 validate_rule_weights，对未知键、负值与全零抛出 ValueError；
+    - strict=False（默认）时：未传则用默认权重；只识别已知非负维度；
+      缺失维度按默认权重补齐；全部为 0 或无有效维度时回退到默认权重；
+    - 归一化保证加和为 1.0（总和误差 < 1e-6）。
     """
+    if strict:
+        return validate_rule_weights(weights)
     base = dict(C.DEFAULT_RULE_WEIGHTS)
     if weights:
         picked = {k: float(v) for k, v in weights.items() if k in base and float(v) >= 0}
         if picked and sum(picked.values()) > 0:
             base.update(picked)
-    total = sum(base.values())
-    if total <= 0:
-        return dict(C.DEFAULT_RULE_WEIGHTS)
-    return {k: round(v / total, 6) for k, v in base.items()}
+    return _normalize_map(base, C.DEFAULT_RULE_WEIGHTS)
 
 
 def grade_of(score: float) -> Tuple[str, str]:
@@ -362,6 +404,7 @@ class LayoutEvaluator:
         if not layouts:
             return {"error": "未选择户型"}
         reports = [self.evaluate(l) for l in layouts]
+        name_of = {l.id: l.name for l in layouts}
 
         # 对比表：行 = 维度，列 = 户型
         matrix = []
@@ -379,25 +422,28 @@ class LayoutEvaluator:
                     "value": d["score"],
                     "best": False,
                 })
-            best = max(x["value"] for x in row["scores"])
+            max_score = max(x["value"] for x in row["scores"])
+            min_score = min(x["value"] for x in row["scores"])
             for x in row["scores"]:
-                x["best"] = abs(x["value"] - best) < 1e-9
+                x["best"] = abs(x["value"] - max_score) < 1e-9
+            leaders = [x["layout_id"] for x in row["scores"] if x["best"]]
+            row["max_score"] = max_score
+            row["min_score"] = min_score
+            row["gap"] = round(max_score - min_score, 1)
+            row["leaders"] = leaders
+            row["leader_names"] = [name_of[lid] for lid in leaders]
+            row["tied"] = len(leaders) > 1
             matrix.append(row)
 
-        # 第一名与各维度冠军
+        # 第一名与各维度冠军（总分相同按输入顺序稳定排列，并记录全部并列第一）
         ranked = sorted(reports, key=lambda r: -r["total"])
+        top_total = ranked[0]["total"]
+        champions = [r["layout_id"] for r in ranked if abs(r["total"] - top_total) < 1e-9]
         champion = ranked[0]
-        best_by_dim = {}
-        for row in matrix:
-            top = max(row["scores"], key=lambda x: x["value"])
-            best_by_dim[row["name"]] = top["layout_id"]
+        best_by_dim = {row["name"]: row["leaders"][0] for row in matrix}
+        leaders_by_dim = {row["name"]: list(row["leaders"]) for row in matrix}
 
-        # 建议：区分"首次置业看价格"与"改善看品质"两类取向
-        by_price = sorted(
-            zip(layouts, reports),
-            key=lambda p: (p[0].building_area * 1.0) if p[0].building_area else 0,
-        )
-        report_text = self._report_text(layouts, reports, ranked, best_by_dim, matrix)
+        report_text = self._report_text(layouts, reports, ranked, leaders_by_dim, matrix, champions)
 
         return {
             "layouts": [l.to_dict() for l in layouts],
@@ -409,41 +455,74 @@ class LayoutEvaluator:
                 for i, r in enumerate(ranked)
             ],
             "champion": champion["layout_id"],
+            "champions": champions,
             "best_by_dim": best_by_dim,
+            "leaders_by_dim": leaders_by_dim,
             "report_text": report_text,
             "rule_weights": dict(self.weights),
         }
 
     @staticmethod
-    def _report_text(layouts, reports, ranked, best_by_dim, matrix) -> str:
+    def _report_text(layouts, reports, ranked, leaders_by_dim, matrix, champions=None) -> str:
         """生成结构化对比报告文本（本地模板合成）。"""
         name_of = {l.id: l.name for l in layouts}
         rep_of = {r["layout_id"]: r for r in reports}
+        champions = champions or [ranked[0]["layout_id"]]
 
         lines: List[str] = []
         lines.append("一、总体结论")
-        lines.append(
-            f"本次共对比 {len(layouts)} 个户型。综合评分最高的是"
-            f"「{ranked[0]['layout_name']}」，得分 {ranked[0]['total']} 分"
-            f"（{ranked[0]['grade']}）；最低的是「{ranked[-1]['layout_name']}」，"
-            f"得分 {ranked[-1]['total']} 分（{ranked[-1]['grade']}），"
-            f"两者相差 {round(ranked[0]['total'] - ranked[-1]['total'], 1)} 分。"
-        )
+        if len(layouts) == 1:
+            only = ranked[0]
+            lines.append(
+                f"本次共评估 1 个户型：「{only['layout_name']}」，综合得分 {only['total']} 分（{only['grade']}）。"
+            )
+        elif len(champions) > 1:
+            champ_names = "、".join(f"「{name_of[cid]}」" for cid in champions)
+            lines.append(
+                f"本次共对比 {len(layouts)} 个户型。综合评分最高为 {champ_names} 并列第一，"
+                f"得分均为 {ranked[0]['total']} 分（{ranked[0]['grade']}）；"
+                f"最低的是「{ranked[-1]['layout_name']}」，得分 {ranked[-1]['total']} 分"
+                f"（{ranked[-1]['grade']}），两者相差 {round(ranked[0]['total'] - ranked[-1]['total'], 1)} 分。"
+            )
+        else:
+            lines.append(
+                f"本次共对比 {len(layouts)} 个户型。综合评分最高的是"
+                f"「{ranked[0]['layout_name']}」，得分 {ranked[0]['total']} 分"
+                f"（{ranked[0]['grade']}）；最低的是「{ranked[-1]['layout_name']}」，"
+                f"得分 {ranked[-1]['total']} 分（{ranked[-1]['grade']}），"
+                f"两者相差 {round(ranked[0]['total'] - ranked[-1]['total'], 1)} 分。"
+            )
         lines.append("")
         lines.append("二、分维度表现")
         for row in matrix:
-            top = max(row["scores"], key=lambda x: x["value"])
-            low = min(row["scores"], key=lambda x: x["value"])
-            if top["layout_id"] == low["layout_id"]:
+            leader_label = "、".join(f"「{n}」" for n in row["leader_names"])
+            if len(layouts) == 1:
                 lines.append(
-                    f"{row['name']}：各户型差异不大，"
-                    f"以「{name_of[top['layout_id']]}」的 {top['value']} 分为最佳。"
+                    f"{row['name']}：{leader_label}得分 {row['max_score']} 分，差值 0.0 分。"
+                )
+            elif row["gap"] == 0:
+                lines.append(
+                    f"{row['name']}：{leader_label}并列领先，均为 {row['max_score']} 分，差值 0.0 分。"
+                )
+            elif row["tied"]:
+                low_names = "、".join(
+                    f"「{name_of[s['layout_id']]}」"
+                    for s in row["scores"]
+                    if abs(s["value"] - row["min_score"]) < 1e-9
+                )
+                lines.append(
+                    f"{row['name']}：{leader_label}并列领先（{row['max_score']} 分），"
+                    f"{low_names}为 {row['min_score']} 分，差值 {row['gap']} 分。"
                 )
             else:
+                low_names = "、".join(
+                    f"「{name_of[s['layout_id']]}」"
+                    for s in row["scores"]
+                    if abs(s["value"] - row["min_score"]) < 1e-9
+                )
                 lines.append(
-                    f"{row['name']}：「{name_of[top['layout_id']]}」以 {top['value']} 分领先，"
-                    f"「{name_of[low['layout_id']]}」为 {low['value']} 分，"
-                    f"差距 {round(top['value'] - low['value'], 1)} 分。"
+                    f"{row['name']}：{leader_label}以 {row['max_score']} 分领先，"
+                    f"{low_names}为 {row['min_score']} 分，差值 {row['gap']} 分。"
                 )
         lines.append("")
         lines.append("三、优势与短板")
@@ -455,14 +534,15 @@ class LayoutEvaluator:
         lines.append("")
         lines.append("四、选房建议")
         champ = ranked[0]
+        champ_dims = [
+            f"{k}（{'并列' if len(lids) > 1 else name_of[champ['layout_id']]}）"
+            for k, lids in leaders_by_dim.items()
+            if champ["layout_id"] in lids
+        ]
         lines.append(
             f"若以居住品质优先，建议重点考虑「{champ['layout_name']}」，"
-            f"其在 "
-            + "、".join(
-                f"{k}（{name_of[v]}）" for k, v in best_by_dim.items() if v == champ["layout_id"]
-            )
-            + " 等维度表现最佳。"
-            if any(v == champ["layout_id"] for v in best_by_dim.values())
+            f"其在 " + "、".join(champ_dims) + " 等维度表现最佳。"
+            if champ_dims
             else f"若以居住品质优先，建议重点考虑「{champ['layout_name']}」，其综合得分最高。"
         )
         lines.append(
