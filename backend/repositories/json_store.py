@@ -142,6 +142,15 @@ class JsonStore:
         return True
 
 
+class LayoutRepository(JsonStore):
+    def load_all(self):
+        from backend.seed import adapt_demo_layout
+        layouts = super().load_all()
+        for layout in layouts:
+            adapt_demo_layout(layout)
+        return layouts
+
+
 class UnitRepository(JsonStore):
     def in_building(self, building_id):
         return [unit for unit in self.load_all() if unit.building_id == building_id]
@@ -182,7 +191,7 @@ class Repository:
         conf = conf or C
         self.projects = JsonStore(conf.DATA_DIR / "projects.json", Project)
         self.buildings = JsonStore(conf.BUILDINGS_FILE, Building)
-        self.layouts = JsonStore(conf.LAYOUTS_FILE, Layout)
+        self.layouts = LayoutRepository(conf.LAYOUTS_FILE, Layout)
         self.units = UnitRepository(conf.UNITS_FILE, Unit)
         self.appointments = AppointmentRepository(conf.APPOINTMENTS_FILE, Appointment)
         self.favorites = FavoriteRepository(conf.FAVORITES_FILE, Favorite)

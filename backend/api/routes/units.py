@@ -39,7 +39,21 @@ def unit_detail(service, params, query, body):
     return ok(d) if d else fail("房源不存在", 404)
 
 
+def intentions(service, params, query, body):
+    return ok(service.unit.intentions())
+
+
+def set_intention(selected):
+    def handler(service, params, query, body):
+        result = service.unit.set_intent(params["uid"], selected)
+        return fail(result["error"]) if "error" in result else ok(result)
+    return handler
+
+
 ROUTES = [
+    ("GET", r"/api/intentions", intentions),
+    ("PUT", r"/api/intentions/(?P<uid>[\w\-]+)", set_intention(True)),
+    ("DELETE", r"/api/intentions/(?P<uid>[\w\-]+)", set_intention(False)),
     ("GET", r"/api/units", units),
     ("GET", r"/api/units/(?P<uid>[\w\-]+)", unit_detail),
 ]

@@ -56,6 +56,19 @@ class HttpTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_intentions_and_notification_routes(self):
+        units = self.request("/api/units?status=" + urllib.parse.quote("在售"))
+        uid = units["items"][0]["unit"]["id"]
+        path = "/api/intentions/" + uid
+        self.assertEqual(self.request("/api/intentions"), [])
+        first = self.request(path, "PUT", {})
+        self.assertEqual(first, self.request(path, "PUT", {}))
+        self.assertEqual(self.request("/api/intentions")[0]["id"], uid)
+        self.assertEqual(self.request(path, "DELETE")["intent_at"], 0)
+        self.assertEqual(self.request("/api/intentions"), [])
+        self.request("/api/intentions/missing", "PUT", {}, status=400)
+        self.assertIsInstance(self.request("/api/notifications"), list)
+
     def test_static_boundary(self):
         for path in ("/", "/main.js", "/style.css", "/logo.svg"):
             self.assertEqual(self.request(path), b"test")

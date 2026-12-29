@@ -1,3 +1,5 @@
+import { intentButton } from './intent.js';
+import { tourButton } from '../tour/entry.js';
 import { unitsApi } from '../api/units.js';
 import { addFav } from './favorite-action.js';
 import { quickAppoint } from '../pages/appointments.js';
@@ -24,7 +26,9 @@ export async function showUnitDetail(uid) {
         el('div', { class: 'meta', html: `朝向 ${u.orientation}　|　总价 <b style="color:#c62828">${(u.total_price / 10000).toFixed(1)} 万元</b>　|　单价 ${u.unit_price} 元/㎡　|　${u.status}` }),
       ]),
     ]));
-    box.appendChild(floorPlan(l));
+    box.append(el('div', {class:'view-actions'}, [
+      tourButton(l), intentButton(u, showUnitDetail),
+    ]), floorPlan(l));
     box.appendChild(el('h3', { class: 'panel-title mt', text: '户型智能评估明细' }));
     const dl = el('div', { class: 'ev-dim-list' });
     r.dimensions.forEach((dm) => {

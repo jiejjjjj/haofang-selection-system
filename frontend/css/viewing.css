@@ -1,0 +1,94 @@
+.view-actions,
+.intent-row,
+.inbox-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.view-actions {
+  justify-content: center;
+  margin: 16px auto;
+}
+.view-actions .tour-open {
+  margin: 0;
+}
+.inbox,
+.intentions {
+  margin-bottom: 18px;
+}
+.inbox summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--c-primary-dark);
+}
+#unread {
+  font-size: 12px;
+  background: var(--c-primary-light);
+  color: var(--c-primary);
+  border-radius: 12px;
+  padding: 4px 10px;
+  margin-left: 8px;
+}
+.inbox-head {
+  margin: 12px 0;
+  justify-content: space-between;
+}
+#messages,
+.inbox-head,
+#intentList {
+  font-size: 13px;
+  color: var(--t-sub);
+}
+#messages,
+#intentList {
+  max-height: 250px;
+  overflow: auto;
+}
+#messages button {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  text-align: left;
+  background: white;
+  color: var(--t-sub);
+  border: 0;
+  border-top: 1px solid var(--c-border);
+}
+#messages .new {
+  color: var(--c-primary);
+  cursor: pointer;
+  font-weight: 600;
+}
+#messages .new:hover {
+  background: var(--c-primary-light);
+}
+.intent-row {
+  padding: 10px 0;
+  border-top: 1px solid var(--c-border);
+}
+.intent-row div {
+  flex: 1 1 260px;
+}
+.intent-row strong {
+  color: var(--t-main);
+  font-size: 15px;
+}
+#visitReminder {
+  margin: auto;
+  padding: 26px;
+  background: white;
+  border: 0;
+  border-radius: 14px;
+  color: var(--t-main);
+  max-width: min(420px, 92vw);
+}
+#visitReminder p {
+  margin: 16px 0;
+}
+#visitReminder strong {
+  color: var(--c-primary);
+}
+#visitReminder::backdrop {
+  background: #061f2099;
+}

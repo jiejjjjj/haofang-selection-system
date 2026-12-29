@@ -16,6 +16,10 @@
 | --- | --- | --- |
 | GET /health | 无 | 版本、状态及集合计数 |
 | GET /meta | 无 | 楼盘、枚举、规则、默认分页 |
+| GET /intentions | 无 | 共享访客的意向房源，按登记时间倒序 |
+| PUT /intentions/{uid} | 空对象，仅限在售 | unit_id 和首次登记时间 intent_at，单位为 Unix 秒 |
+| DELETE /intentions/{uid} | 允许撤销已下架的意向 | unit_id 和归零的 intent_at |
+| GET /notifications | 无 | 近七天到访及未来预约的当前状态，另含待确认及已确认、距到访大于 0 且不超过 30 分钟的提醒。仅含 key、location、visit_time、status、created、reminder |
 | GET /overview | 无 | 楼盘、房源与分布统计 |
 | GET /projects | 无 | 楼盘列表 |
 | GET /projects/{id} | 楼盘 ID | 楼盘详情 |

@@ -28,136 +28,93 @@ BASE_TIME = 1767225600.0  # 2026-01-01 00:00:00 UTC，用作基准时间戳
 def _blueprint(code: str) -> Dict[str, Any]:
     """返回若干套手绘的户型布局样板。
 
-    每个样板显式给出房间坐标，保证几何关系自洽，
+    各样板按功能空间的顺序和尺寸计算房间坐标，
     使采光、通风、动线三项算法都能得到有区分度的结果。
     """
-    blueprints: Dict[str, Dict[str, Any]] = {}
 
-    # ---------- A：建面约 89㎡ 三房两厅一卫，南北通透，得房率一般
-    blueprints["A"] = {
-        "name": "A户型 · 建面约89㎡ 三房两厅一卫",
-        "building_area": 89.0, "inner_area": 71.2,
-        "bedrooms": 3, "living_rooms": 2, "bathrooms": 1,
-        "orientation": "南", "width": 9.6, "depth": 9.3,
-        "features": ["南北通透", "客卧朝南", "明厨"],
-        "rooms": [
-            Room("客厅", 4.0, 4.2, 0.0, 0.0, windows=2),
-            Room("阳台", 4.0, 1.4, 0.0, 4.2, windows=1),
-            Room("餐厅", 2.6, 3.0, 4.0, 0.0, windows=1),
-            Room("厨房", 2.4, 2.4, 6.6, 0.0, windows=1),
-            Room("主卧", 3.3, 3.6, 0.0, 5.6, windows=1),
-            Room("次卧", 2.9, 3.4, 3.3, 5.9, windows=1),
-            Room("书房", 2.4, 3.0, 6.2, 6.3, windows=1),
-            Room("卫生间", 2.0, 2.0, 6.6, 2.6, windows=0),
-            Room("过道", 3.4, 1.2, 2.6, 4.4, windows=0),
-        ],
+    # 每段沿东西方向依次排布。南北两列由中间的横厅连接，
+    # 以实际套内面积反推北侧进深，避免缩放家具或房间产生缝隙。
+    # 格式为建筑面积、套内面积、朝向、南排进深、南排、北排。
+    plans = {
+        "A": (89, 71.2, "南", 3.35,
+              [("阳台", 1.1), ("客厅", 3.4), ("主卧", 3.2), ("书房", 2.3)],
+              [("厨房", 2.1), ("餐厅", 2.6), ("卫生间", 2.1), ("次卧", 3.2)]),
+        "B": (118, 101.5, "南", 4.3,
+              [("阳台", 1.4), ("客厅", 4.1), ("主卧", 3.3), ("次卧", 3.2)],
+              [("厨房", 1.9), ("餐厅", 2.4), ("卫生间", 1.45), ("卫生间", 1.45), ("书房", 2.1), ("次卧", 2.7)]),
+        "C": (68, 56.4, "东南", 3.7,
+              [("阳台", 1.0), ("客厅", 3.3), ("主卧", 3.1)],
+              [("厨房", 1.6), ("餐厅", 1.8), ("卫生间", 1.4), ("次卧", 2.6)]),
+        "D": (143, 124.6, "南", 4.4,
+              [("主卧", 3.9), ("次卧", 3.3), ("客厅", 4.6), ("阳台", 1.4)],
+              [("次卧", 3.0), ("书房", 2.4), ("卫生间", 1.6), ("卫生间", 1.6), ("餐厅", 2.5), ("厨房", 2.1)]),
+        "E": (105, 89.8, "东", 4.1,
+              [("主卧", 3.3), ("书房", 2.3), ("客厅", 3.8), ("阳台", 1.2)],
+              [("次卧", 2.9), ("卫生间", 1.6), ("卫生间", 1.6), ("餐厅", 2.5), ("厨房", 2.0)]),
+        "F": (78, 63.4, "西北", 3.6,
+              [("次卧", 2.7), ("卫生间", 1.4), ("厨房", 1.5), ("餐厅", 2.0)],
+              [("主卧", 3.1), ("客厅", 3.4), ("阳台", 1.1)]),
+    }
+    area, inner, orientation, south_h, south, north = plans[code]
+    width = round(sum(w for _, w in south), 2)
+    hall_h = 1.15
+    depth = round(inner / width, 5)
+    rooms = []
+
+    def row(parts, y, height, door):
+        x = 0
+        for name, w in parts:
+            # 两端转角房各在侧立面另开一扇窗。客厅正面为两扇。
+            windows = (2 if name == "客厅" else 1) + int(x == 0 or round(x + w, 2) == width)
+            rooms.append(Room(name, w, height, x, y, windows, door))
+            x = round(x + w, 2)
+        assert x == width
+
+    row(south, 0.0, south_h, "N")
+    row(north, round(south_h + hall_h, 5), round(depth - south_h - hall_h, 5), "S")
+    rooms.append(Room("过道", width, hall_h, 0, south_h, 0,
+                      "E" if any(r.name == "阳台" and r.x > 0 for r in rooms) else "W"))
+    # 沿用展示口径，书房计作一间可变卧室。
+    beds = sum(r.name in ("主卧", "次卧", "书房") for r in rooms)
+    baths = sum(r.name == "卫生间" for r in rooms)
+    numerals = "零一两三四"
+    features = ["明厨明卫", "侧阳台", "南北开窗"]
+    if code in ("B", "D"):
+        features.append("大面宽")
+    return {
+        "name": f"{code}户型 · 建面约{area}㎡ {numerals[beds]}房两厅{numerals[baths]}卫",
+        "building_area": float(area), "inner_area": inner, "orientation": orientation,
+        "width": width, "depth": depth, "rooms": rooms, "features": features,
+        "bedrooms": beds, "living_rooms": 2, "bathrooms": baths,
     }
 
-    # ---------- B：建面约 118㎡ 四房两厅两卫，南北通透 + 双阳台（标杆）
-    blueprints["B"] = {
-        "name": "B户型 · 建面约118㎡ 四房两厅两卫",
-        "building_area": 118.0, "inner_area": 101.5,
-        "bedrooms": 4, "living_rooms": 2, "bathrooms": 2,
-        "orientation": "南", "width": 12.6, "depth": 10.4,
-        "features": ["南北通透", "双阳台", "明厨明卫", "独立玄关", "动静分区"],
-        "rooms": [
-            Room("客厅", 4.6, 5.0, 0.0, 0.0, windows=2),
-            Room("阳台", 4.6, 1.6, 0.0, 5.0, windows=1),
-            Room("餐厅", 3.2, 3.6, 4.6, 0.0, windows=2),
-            Room("厨房", 3.0, 2.8, 8.0, 0.0, windows=1),
-            Room("玄关", 2.0, 1.6, 10.6, 0.0, windows=0),
-            Room("主卧", 4.0, 4.2, 0.0, 6.2, windows=2),
-            Room("次卧", 3.2, 3.6, 4.0, 6.8, windows=1),
-            Room("次卧", 3.0, 3.4, 7.2, 4.0, windows=1),
-            Room("书房", 2.8, 3.2, 9.8, 4.0, windows=1),
-            Room("卫生间", 2.2, 2.2, 6.6, 2.4, windows=1),
-            Room("卫生间", 2.4, 2.2, 9.8, 7.8, windows=1),
-            Room("过道", 5.6, 1.4, 2.0, 5.4, windows=0),
-        ],
-    }
 
-    # ---------- C：建面约 68㎡ 两房两厅一卫，紧凑小户型
-    blueprints["C"] = {
-        "name": "C户型 · 建面约68㎡ 两房两厅一卫",
-        "building_area": 68.0, "inner_area": 56.4,
-        "bedrooms": 2, "living_rooms": 2, "bathrooms": 1,
-        "orientation": "东南", "width": 8.2, "depth": 8.3,
-        "features": ["客卧朝南", "紧凑实用", "低总价"],
-        "rooms": [
-            Room("客厅", 3.6, 4.0, 0.0, 0.0, windows=1),
-            Room("阳台", 3.6, 1.3, 0.0, 4.0, windows=1),
-            Room("餐厅", 2.6, 2.8, 3.6, 0.0, windows=1),
-            Room("厨房", 2.0, 2.4, 6.2, 0.0, windows=0),
-            Room("主卧", 3.2, 3.4, 0.0, 5.3, windows=1),
-            Room("次卧", 2.8, 3.0, 3.2, 5.3, windows=1),
-            Room("卫生间", 1.8, 2.0, 6.2, 2.4, windows=0),
-            Room("过道", 2.6, 1.2, 3.2, 4.1, windows=0),
-        ],
-    }
+# 仅匹配初版六套演示蓝图，读取时兼容旧数据，不覆盖自定义布局和历史业务文件。
+_LEGACY_ROOMS = {
+    "A": "9a808444e3ee1b20c9de2401cbac0c2e615561b57a2d0b4e52dba7dc448e725c",
+    "B": "14ef81c9474312fb375aa2bcbcec2a658adac0b8e6c3e9430a982ff023bf061e",
+    "C": "ca5ca26e2ae2452a63bae7389b154bbc0f87c8f9457106c4c4c7f2c66dce354e",
+    "D": "f776fbb4e317cd13aa7334e3e2cf632b95307c947d68f8a43a238e109c5869b7",
+    "E": "8693e9235ec3f9129145716b350bab50b62d1e823db88634377939540bd7cdbc",
+    "F": "0e72b367ee77d444f66eca29113a4541a336475d52744db141276294467d9b01",
+}
 
-    # ---------- D：建面约 143㎡ 四房两厅两卫，改善型，面宽大
-    blueprints["D"] = {
-        "name": "D户型 · 建面约143㎡ 四房两厅两卫",
-        "building_area": 143.0, "inner_area": 124.6,
-        "bedrooms": 4, "living_rooms": 2, "bathrooms": 2,
-        "orientation": "南", "width": 14.8, "depth": 10.8,
-        "features": ["南北通透", "四开间朝南", "双阳台", "明厨明卫", "独立玄关", "超大面宽"],
-        "rooms": [
-            Room("客厅", 5.4, 5.2, 0.0, 0.0, windows=2),
-            Room("阳台", 5.4, 1.8, 0.0, 5.2, windows=1),
-            Room("餐厅", 3.6, 4.0, 5.4, 0.0, windows=2),
-            Room("厨房", 3.4, 3.0, 9.0, 0.0, windows=1),
-            Room("玄关", 2.4, 1.8, 12.4, 0.0, windows=0),
-            Room("主卧", 4.4, 4.6, 0.0, 6.4, windows=2),
-            Room("次卧", 3.6, 3.8, 4.4, 6.8, windows=1),
-            Room("次卧", 3.4, 3.6, 8.0, 7.0, windows=1),
-            Room("书房", 3.2, 3.4, 11.4, 4.2, windows=1),
-            Room("卫生间", 2.4, 2.4, 7.0, 2.6, windows=1),
-            Room("卫生间", 2.6, 2.4, 11.4, 7.6, windows=1),
-            Room("过道", 6.4, 1.5, 2.0, 5.4, windows=0),
-        ],
-    }
 
-    # ---------- E：建面约 105㎡ 三房两厅两卫，东向（对照：非南向）
-    blueprints["E"] = {
-        "name": "E户型 · 建面约105㎡ 三房两厅两卫",
-        "building_area": 105.0, "inner_area": 89.8,
-        "bedrooms": 3, "living_rooms": 2, "bathrooms": 2,
-        "orientation": "东", "width": 11.0, "depth": 9.6,
-        "features": ["单面采光", "明厨明卫", "动静分区"],
-        "rooms": [
-            Room("客厅", 4.2, 4.6, 0.0, 0.0, windows=1),
-            Room("阳台", 4.2, 1.5, 0.0, 4.6, windows=1),
-            Room("餐厅", 3.0, 3.2, 4.2, 0.0, windows=1),
-            Room("厨房", 2.8, 2.6, 7.2, 0.0, windows=1),
-            Room("主卧", 3.8, 4.0, 0.0, 5.9, windows=1),
-            Room("次卧", 3.2, 3.4, 3.8, 6.2, windows=1),
-            Room("书房", 2.8, 3.0, 7.0, 5.2, windows=1),
-            Room("卫生间", 2.2, 2.2, 6.0, 2.6, windows=1),
-            Room("卫生间", 2.2, 2.2, 8.2, 7.4, windows=1),
-            Room("过道", 4.4, 1.3, 2.6, 4.7, windows=0),
-        ],
-    }
+def adapt_demo_layout(layout: Layout):
+    import hashlib
+    import json
 
-    # ---------- F：建面约 78㎡ 两房两厅一卫，西北向（明显短板对照）
-    blueprints["F"] = {
-        "name": "F户型 · 建面约78㎡ 两房两厅一卫",
-        "building_area": 78.0, "inner_area": 63.4,
-        "bedrooms": 2, "living_rooms": 2, "bathrooms": 1,
-        "orientation": "西北", "width": 7.4, "depth": 10.6,
-        "features": ["总价友好"],
-        "rooms": [
-            Room("客厅", 3.4, 4.2, 0.0, 0.0, windows=0),
-            Room("阳台", 3.4, 1.2, 0.0, 4.2, windows=1),
-            Room("餐厅", 2.4, 2.6, 3.4, 0.0, windows=0),
-            Room("厨房", 2.0, 2.2, 3.4, 2.6, windows=0),
-            Room("主卧", 3.2, 3.4, 0.0, 5.4, windows=1),
-            Room("次卧", 2.6, 2.8, 3.2, 5.4, windows=1),
-            Room("卫生间", 1.8, 2.0, 3.4, 8.0, windows=0),
-            Room("过道", 2.8, 1.4, 3.2, 4.2, windows=0),
-        ],
-    }
-    return blueprints[code]
+    code = layout.name[:1]
+    if code not in _LEGACY_ROOMS or not layout.name.startswith(code + "户型"):
+        return
+    if not all(room.door_dir == "S" for room in layout.rooms):
+        return
+    raw = json.dumps([r.to_dict() for r in layout.rooms], sort_keys=True).encode()
+    if hashlib.sha256(raw).hexdigest() == _LEGACY_ROOMS[code]:
+        plan = _blueprint(code)
+        if layout.inner_area == plan["inner_area"] and layout.building_area == plan["building_area"]:
+            layout.rooms, layout.features = plan["rooms"], plan["features"]
+            layout.width, layout.depth = plan["width"], plan["depth"]
 
 
 BLUEPRINT_KEYS = ["A", "B", "C", "D", "E", "F"]

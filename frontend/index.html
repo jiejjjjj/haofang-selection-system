@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>肇庆市“好房子”项目在线选房与户型智能评估系统</title>
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/tour.css">
+<link rel="stylesheet" href="css/viewing.css">
 </head>
 <body>
 
@@ -49,6 +51,12 @@
       </div>
     </div>
 
+    <details class="panel inbox" id="inbox">
+      <summary>通知中心 <span id="unread" role="status"></span></summary>
+      <div class="inbox-head"><span>展示近七天到访及未来的预约状态。保持网页打开，到访前 30 分钟提醒。</span>
+        <button class="btn btn-sm btn-ghost" id="readAll">全部已读</button></div>
+      <div id="messages"></div>
+    </details>
     <div class="stat-grid" id="homeStats"></div>
     <p class="hint" id="homeStatus" role="status"></p>
 
@@ -148,6 +156,10 @@
     <div class="section-head">
       <h2>在线选房</h2>
       <p>按楼栋与楼层查看房源去化情况，绿色为可选房源，灰色为已售或锁定。</p>
+    </div>
+    <div class="panel intentions">
+      <h3 class="panel-title">我的意向房源</h3>
+      <div id="intentList"></div>
     </div>
     <div class="panel">
       <div class="pick-toolbar">

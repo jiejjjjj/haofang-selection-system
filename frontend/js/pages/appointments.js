@@ -1,3 +1,4 @@
+import { refreshNotices } from '../components/notifications.js';
 import { appointmentsApi } from '../api/appointments.js';
 import { unitsApi } from '../api/units.js';
 import { fillSelect } from '../components/select.js';
@@ -58,7 +59,7 @@ async function ensureUnitOptions() {
       })), '请选择房源');
       const now = new Date(Date.now() + 86400000);
       now.setMinutes(0, 0, 0);
-      $('#apTime').value = now.toISOString().slice(0, 16);
+      $('#apTime').value = new Date(+now - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
       unitOptionsReady = true;
     })();
   }
@@ -162,6 +163,7 @@ export function apptItem(a, withActions) {
 export async function updAppt(id, status) {
   try {
     await appointmentsApi.updateAppointment(id, status);
+    refreshNotices();
     UI.toast(`预约状态已更新为「${status}」`);
     if (state.currentView === 'appointment') loadAppointments();
     if (state.currentView === 'admin') goto('admin');
@@ -179,6 +181,7 @@ async function submitAppointment() {
   if (!payload.unit_id) { setApptMsg('请选择要预约的房源', true); return; }
   try {
     const r = await appointmentsApi.createAppointment(payload);
+    refreshNotices();
     setApptMsg(`预约提交成功，预约编号 ${r.appointment.id}。${r.appointment.notify}`, false);
     $('#apRemark').value = '';
     UI.toast('预约提交成功');

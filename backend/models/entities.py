@@ -147,6 +147,7 @@ class Unit:
     status: str = "在售"
     sold: bool = False
     tags: List[str] = field(default_factory=list)
+    intent_at: float = 0.0  # 共享访客的选房意向，取消后归零，不改变销售状态
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)

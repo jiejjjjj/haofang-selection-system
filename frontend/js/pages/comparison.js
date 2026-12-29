@@ -115,7 +115,7 @@ async function loadCompare() {
       ['得房率', (l) => (l.inner_area / l.building_area * 100).toFixed(1) + '%'],
       ['户型', (l) => `${l.bedrooms}室${l.living_rooms}厅${l.bathrooms}卫`],
       ['主朝向', (l) => l.orientation + '向'],
-      ['面宽 × 进深', (l) => `${l.width} × ${l.depth} m`],
+      ['面宽 × 进深', (l) => `${l.width} × ${l.depth.toFixed(2)} m`],
       ['建筑面积区间总价', (l) => `${l.price_min} 万起`],
       ['小区特色', (l) => (l.features || []).join('、') || '—'],
     ].forEach(([label, fn]) => {

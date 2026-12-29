@@ -1,3 +1,4 @@
+import time
 from typing import Any, Dict, List, Optional
 from backend import config as C
 from backend.repositories.json_store import Repository
@@ -132,6 +133,24 @@ class UnitService:
             return (-value if order == "desc" else value, row["unit"]["id"])
 
         return key
+
+    def intentions(self):
+        projects = {p.id: p.name for p in self.repo.projects.load_all()}
+        rows = [dict(u.to_dict(), project_name=projects.get(u.project_id, ""))
+                for u in self.repo.units.load_all() if u.intent_at > 0]
+        return sorted(rows, key=lambda u: -u["intent_at"])
+
+    def set_intent(self, uid: str, selected: bool):
+        # 与预约、收藏共用单实例 HTTP 调度锁。重复确认保持原时间，撤销不受下架影响。
+        unit = self.repo.units.find(uid)
+        if unit is None:
+            return {"error": "房源不存在"}
+        if selected and (unit.status != "在售" or unit.sold):
+            return {"error": "仅在售房源可登记意向"}
+        if bool(unit.intent_at) != selected:
+            unit.intent_at = time.time() if selected else 0.0
+            self.repo.units.upsert(unit)
+        return {"unit_id": uid, "intent_at": unit.intent_at}
 
     def get_unit(self, uid: str) -> Optional[Dict[str, Any]]:
         res = self.list_units(keyword=None, page_size=100000)
