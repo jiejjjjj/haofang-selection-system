@@ -108,6 +108,27 @@ class AppointmentService:
         self.repo.appointments.upsert(a)
         return {"ok": True, "appointment": a.to_dict()}
 
+    def notifications(self, now=None):
+        """只返回看房提示信息，按服务端本地时间判断提醒窗口。"""
+        now = now or datetime.now()
+        messages = []
+        for a in self.repo.appointments.load_all():
+            try:
+                seconds = (parse_visit_time(a.visit_time) - now).total_seconds()
+            except ValueError:
+                continue
+            if seconds < -7 * 86400:
+                continue
+            # 删除后编号可能复用，加入创建时间区分不同预约。
+            key = f"{a.id}:{a.create_time}"
+            location = f"{a.project_name} {a.building_name} {a.room_no}室"
+            info = {"location": location, "visit_time": a.visit_time,
+                    "status": a.status, "created": a.create_time}
+            messages.append(dict(info, key=f"{key}:{a.status}", reminder=False))
+            if 0 < seconds <= 1800 and a.status in ("待确认", "已确认"):
+                messages.append(dict(info, key=f"{key}:due", reminder=True))
+        return sorted(messages, key=lambda m: (not m["reminder"], -m["created"]))
+
     def delete_appointment(self, aid: str) -> Dict[str, Any]:
         ok = self.repo.appointments.remove(aid)
         return {"ok": ok} if ok else {"error": "预约记录不存在"}

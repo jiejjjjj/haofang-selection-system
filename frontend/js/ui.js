@@ -1,3 +1,5 @@
+import { viewpoint } from './tour/position.js';
+import { walls, roomName } from './tour/plan.js';
 /* =====================================================================
    通用 UI 工具：DOM 构建、格式化、提示、弹层、户型图绘制。
    ===================================================================== */
@@ -78,6 +80,7 @@ export const UI = (() => {
     $('#modalTitle').textContent = title;
     const body = $('#modalBody');
     body.innerHTML = '';
+    body.scrollTop = 0;
     if (typeof contentNode === 'string') body.innerHTML = contentNode;
     else if (contentNode instanceof Node) body.appendChild(contentNode);
     $('#modalMask').classList.add('show');
@@ -183,7 +186,7 @@ export const UI = (() => {
     // 户型整体轮廓
     svg.push(`<rect x="${pad}" y="${pad}" width="${layout.width * scale}" height="${layout.depth * scale}" fill="#fbfdfc" stroke="#0f6b5c" stroke-width="2.4"/>`);
 
-    layout.rooms.forEach((r) => {
+    layout.rooms.forEach((r, index) => {
       // 坐标转换：y 轴翻转
       const x = pad + r.x * scale;
       const y = pad + (layout.depth - r.y - r.h) * scale;
@@ -192,44 +195,30 @@ export const UI = (() => {
       const color = PALETTE[r.name] || '#eeeeee';
       const isHi = o.highlight && o.highlight.indexOf(r.name) >= 0;
       svg.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}" stroke="#5c706c" stroke-width="1.1"${isHi ? ' stroke-width="2.2" stroke="#c62828"' : ''}/>`);
-      // 外窗标记：贴在对应的边上
-      const winLen = Math.min(w, h) * 0.5;
-      for (let i = 0; i < r.windows; i++) {
-        if (r.y <= 0.01) { // 南侧
-          const wx = x + w * (0.5 + (i * 0.28) - 0.14) - winLen / 4;
-          svg.push(`<line x1="${wx}" y1="${y + h}" x2="${wx + winLen / 2}" y2="${y + h}" stroke="#1565c0" stroke-width="3.4"/>`);
-        }
-        if (Math.abs((r.y + r.h) - layout.depth) <= 0.6) { // 北侧
-          const wx = x + w * (0.5 + (i * 0.28) - 0.14) - winLen / 4;
-          svg.push(`<line x1="${wx}" y1="${y}" x2="${wx + winLen / 2}" y2="${y}" stroke="#1565c0" stroke-width="3.4"/>`);
-        }
-        if (r.x <= 0.01) { // 西侧
-          const wy = y + h * 0.5;
-          svg.push(`<line x1="${x}" y1="${wy}" x2="${x}" y2="${wy + winLen / 2}" stroke="#1565c0" stroke-width="3.4"/>`);
-        }
-        if (Math.abs((r.x + r.w) - layout.width) <= 0.6) { // 东侧
-          const wy = y + h * 0.5;
-          svg.push(`<line x1="${x + w}" y1="${wy}" x2="${x + w}" y2="${wy + winLen / 2}" stroke="#1565c0" stroke-width="3.4"/>`);
-        }
-      }
       // 名称与面积
-      const fs = Math.max(Math.min(w, h) * 0.17, 9.5);
-      svg.push(`<text x="${x + w / 2}" y="${y + h / 2 - 1}" font-size="${fs}" fill="#1c2a28" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-weight="600">${esc(r.name)}</text>`);
+      const label = roomName(layout,index);
+      const fs = Math.min(18, (w-1)/label.length, Math.max(Math.min(w, h) * 0.17, 9.5));
+      svg.push(`<text x="${x + w / 2}" y="${y + h / 2 - 1}" font-size="${fs}" fill="#1c2a28" text-anchor="middle" font-family="Microsoft YaHei, sans-serif" font-weight="600">${esc(label)}</text>`);
       svg.push(`<text x="${x + w / 2}" y="${y + h / 2 + fs + 1}" font-size="${fs * 0.82}" fill="#5c706c" text-anchor="middle" font-family="Microsoft YaHei, sans-serif">${(r.w * r.h).toFixed(1)}㎡</text>`);
     });
 
-    // 朝向罗盘
-    const cx = pad + layout.width * scale + 15;
-    const cy = pad + 16;
-    svg.push(`<g><line x1="${cx - 11}" y1="${cy}" x2="${cx + 11}" y2="${cy}" stroke="#90a4ae" stroke-width="1.4"/>`);
-    svg.push(`<line x1="${cx}" y1="${cy - 11}" x2="${cx}" y2="${cy + 11}" stroke="#90a4ae" stroke-width="1.4"/>`);
-    svg.push(`<text x="${cx}" y="${cy - 15}" font-size="10" fill="#c62828" text-anchor="middle" font-family="Microsoft YaHei,sans-serif" font-weight="700">北</text>`);
-    svg.push(`<text x="${cx}" y="${cy + 24}" font-size="10" fill="#2e7d32" text-anchor="middle" font-family="Microsoft YaHei,sans-serif" font-weight="700">南</text>`);
-    svg.push(`<text x="${cx - 17}" y="${cy + 4}" font-size="10" fill="#5c706c" text-anchor="middle" font-family="Microsoft YaHei,sans-serif">西</text>`);
-    svg.push(`<text x="${cx + 17}" y="${cy + 4}" font-size="10" fill="#5c706c" text-anchor="middle" font-family="Microsoft YaHei,sans-serif">东</text>`);
+    // 与三维视图共用门窗位置
+    for (const {kind, vertical, at, start, end} of walls(layout)) {
+      if (kind === 'wall') continue;
+      const x = n => pad + (vertical ? at : n) * scale;
+      const y = n => pad + (layout.depth - (vertical ? n : at)) * scale;
+      const color = {window:'#1565c0',slider:'#1565c0',door:'#fff',entry:'#925421'}[kind];
+      svg.push(`<line x1="${x(start)}" x2="${x(end)}" y1="${y(start)}" y2="${y(end)}" stroke="${color}" stroke-width="3.5"/>`);
+    }
+    const cx = pad + layout.width * scale + 16;
+    const cy = pad + 20;
+    const degrees = -viewpoint(layout,o.unit).rotation*180/Math.PI;
+    svg.push(`<g transform="translate(${cx} ${cy})"><circle r="14" fill="white" stroke="#9cb3af"/>
+      <path transform="rotate(${degrees})" d="M0 -13 L5 6 L0 3 L-5 6Z" fill="#be4835"/>
+      <text y="27" font-size="10" text-anchor="middle" fill="#98412e">指北</text></g>`);
     // 面宽/进深标注
     svg.push(`<text x="${pad + layout.width * scale / 2}" y="${H - 6}" font-size="10.5" fill="#5c706c" text-anchor="middle" font-family="Microsoft YaHei,sans-serif">面宽 ${layout.width} m</text>`);
-    svg.push(`<text x="13" y="${pad + layout.depth * scale / 2}" font-size="10.5" fill="#5c706c" text-anchor="middle" font-family="Microsoft YaHei,sans-serif" transform="rotate(-90 13 ${pad + layout.depth * scale / 2})">进深 ${layout.depth} m</text>`);
+    svg.push(`<text x="13" y="${pad + layout.depth * scale / 2}" font-size="10.5" fill="#5c706c" text-anchor="middle" font-family="Microsoft YaHei,sans-serif" transform="rotate(-90 13 ${pad + layout.depth * scale / 2})">进深 ${layout.depth.toFixed(2)} m</text>`);
 
     svg.push('</svg>');
 
@@ -244,12 +233,12 @@ export const UI = (() => {
       ]));
     });
     legend.appendChild(el('span', { class: 'lg' }, [
-      el('i', { style: 'background:#1565c0' }), '外窗',
+      el('i', { style: 'background:#1565c0' }), '窗及玻璃门',
     ]));
     wrap.appendChild(legend);
     wrap.appendChild(el('div', {
       class: 'floorplan-note',
-      text: '说明：矩形为各功能空间，蓝色短线表示外窗所在墙面；上方为北、下方为南，符合建筑制图习惯。',
+      text: '蓝线为窗及阳台玻璃门，棕线为入户门，白色缺口为通道。房间面积为示意值。',
     }));
     return wrap;
   }

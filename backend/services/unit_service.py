@@ -1,3 +1,4 @@
+import time
 from typing import Any, Dict, List, Optional
 from backend import config as C
 from backend.repositories.json_store import Repository
@@ -31,6 +32,7 @@ class UnitService:
         page: int = 1,
         page_size: int = C.PAGE_SIZE,
         with_score: bool = True,
+        distinct_layout: bool = False,
     ) -> Dict[str, Any]:
         """房源查询。筛选 + 自研算法排序 + 分页。"""
         units = self.repo.units.load_all()
@@ -39,11 +41,8 @@ class UnitService:
         buildings = self.catalog.building_map()
 
         # 质量分缓存，避免重复评估
-        score_cache: Dict[str, Dict[str, Any]] = {}
-        if with_score:
-            ev = LayoutEvaluator()
-            for lid, lay in layouts.items():
-                score_cache[lid] = ev.evaluate(lay)
+        score_cache = {}
+        ev = LayoutEvaluator()
 
         rows: List[Dict[str, Any]] = []
         for u in units:
@@ -76,14 +75,17 @@ class UnitService:
                 if keyword not in pool:
                     continue
 
-            sc = score_cache.get(u.layout_id, {})
+            key = (u.layout_id, u.orientation)
+            if with_score and key not in score_cache:
+                score_cache[key] = ev.evaluate(lay.oriented(u.orientation))
+            sc = score_cache.get(key, {})
             rows.append({
                 "unit": u.to_dict(),
                 "layout": {
                     "id": lay.id, "name": lay.name, "building_area": lay.building_area,
                     "inner_area": lay.inner_area, "bedrooms": lay.bedrooms,
                     "living_rooms": lay.living_rooms, "bathrooms": lay.bathrooms,
-                    "orientation": lay.orientation, "features": list(lay.features),
+                    "orientation": u.orientation, "features": list(lay.features),
                     "efficiency": lay.efficiency,
                 },
                 "project_name": projects[u.project_id].name if u.project_id in projects else "",
@@ -97,6 +99,13 @@ class UnitService:
         keyfunc = self._sort_key(sort_by, order)
         rows = sort_by_key(rows, keyfunc, reverse=False, algorithm=algorithm)
 
+        # 先按条件筛选和排序，再从每个户型取首套，最后分页，避免跨页重复。
+        if distinct_layout:
+            grouped = {}
+            for row in rows:
+                first = grouped.setdefault(row["layout"]["id"], row)
+                first["matching_units"] = first.get("matching_units", 0) + 1
+            rows = list(grouped.values())
         total = len(rows)
         page = max(1, page)
         start = (page - 1) * page_size
@@ -133,6 +142,24 @@ class UnitService:
 
         return key
 
+    def intentions(self):
+        projects = {p.id: p.name for p in self.repo.projects.load_all()}
+        rows = [dict(u.to_dict(), project_name=projects.get(u.project_id, ""))
+                for u in self.repo.units.load_all() if u.intent_at > 0]
+        return sorted(rows, key=lambda u: -u["intent_at"])
+
+    def set_intent(self, uid: str, selected: bool):
+        # 与预约、收藏共用单实例 HTTP 调度锁。重复确认保持原时间，撤销不受下架影响。
+        unit = self.repo.units.find(uid)
+        if unit is None:
+            return {"error": "房源不存在"}
+        if selected and (unit.status != "在售" or unit.sold):
+            return {"error": "仅在售房源可登记意向"}
+        if bool(unit.intent_at) != selected:
+            unit.intent_at = time.time() if selected else 0.0
+            self.repo.units.upsert(unit)
+        return {"unit_id": uid, "intent_at": unit.intent_at}
+
     def get_unit(self, uid: str) -> Optional[Dict[str, Any]]:
         res = self.list_units(keyword=None, page_size=100000)
         for it in res["items"]:
@@ -150,6 +177,7 @@ class UnitService:
             return None
         proj = self.repo.projects.find(u.project_id)
         bld = self.repo.buildings.find(u.building_id)
+        lay = lay.oriented(u.orientation)
         report = LayoutEvaluator().evaluate(lay)
         ld = lay.to_dict()
         ld["efficiency"] = lay.efficiency   # 计算属性，前端展示用

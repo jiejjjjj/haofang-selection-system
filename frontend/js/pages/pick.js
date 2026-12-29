@@ -1,3 +1,4 @@
+import { renderIntentions } from '../components/intent.js';
 import { catalogApi } from '../api/catalog.js';
 import { fillSelect } from '../components/select.js';
 import { showUnitDetail } from '../components/unit-detail.js';
@@ -11,6 +12,7 @@ let version = 0;
 
 export async function renderPick() {
   if (!state.meta) return;
+  renderIntentions(showUnitDetail);
   const pp = $('#pickProject');
   fillSelect(pp, state.projects.map((p) => ({ v: p.id, t: p.name })));
   pp.onchange = loadBuildings;

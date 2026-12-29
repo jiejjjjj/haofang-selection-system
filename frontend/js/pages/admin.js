@@ -1,3 +1,4 @@
+import { refreshNotices } from '../components/notifications.js';
 import { appointmentsApi } from '../api/appointments.js';
 import { systemApi } from '../api/system.js';
 import { apptItem, updAppt, appointmentActions } from './appointments.js';
@@ -96,6 +97,7 @@ async function loadAdminAppts() {
 async function delAppt(id) {
   try {
     await appointmentsApi.deleteAppointment(id);
+    refreshNotices();
     UI.toast('预约记录已删除');
     renderAdmin();
   } catch (e) { UI.toast(e.message, true); }
@@ -107,9 +109,10 @@ export function bindAdmin() {
   $('#adminApFilter').addEventListener('change', loadAdminAppts);
   $('#btnAdminRefresh').addEventListener('click', renderAdmin);
   $('#btnReseed').addEventListener('click', async () => {
-    if (!confirm('确定要重置为初始演示数据吗？当前预约与收藏记录将被清空。')) return;
+    if (!confirm('确定要重置为初始演示数据吗？当前预约、选房意向与收藏记录将被清空。')) return;
     try {
       await systemApi.seed();
+      refreshNotices();
       UI.toast('演示数据已重置');
       renderAdmin();
     } catch (e) { UI.toast(e.message, true); }

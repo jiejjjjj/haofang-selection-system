@@ -30,7 +30,12 @@ def appointment_del(service, params, query, body):
     return ok(r) if r.get("ok") else fail(r.get("error", "记录不存在"))
 
 
+def notifications(service, params, query, body):
+    return ok(service.appointment.notifications())
+
+
 ROUTES = [
+    ("GET", r"/api/notifications", notifications),
     ("GET", r"/api/appointments", appointments),
     ("POST", r"/api/appointments", appointment_add),
     ("PUT", r"/api/appointments/(?P<aid>[\w\-]+)", appointment_update),

@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>肇庆市“好房子”项目在线选房与户型智能评估系统</title>
 <link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/tour.css">
+<link rel="stylesheet" href="css/viewing.css">
 </head>
 <body>
 
@@ -33,6 +35,10 @@
   </div>
 </header>
 
+<div id="shortlist" hidden>
+  <button class="btn btn-primary" id="shortlistGo"></button>
+  <button class="btn btn-ghost" id="shortlistClear" aria-label="清空对比">清空</button>
+</div>
 <main id="app">
 
   <!-- ============================== 首页 ============================== -->
@@ -45,10 +51,17 @@
         <div class="hero-actions">
           <button class="btn btn-primary" data-goto="advisor">开始智能选房</button>
           <button class="btn btn-ghost" data-goto="projects">浏览楼盘房源</button>
+          <button class="btn btn-ghost" data-goto="evaluate">看 20 种户型</button>
         </div>
       </div>
     </div>
 
+    <details class="panel inbox" id="inbox">
+      <summary>通知中心 <span id="unread" role="status"></span></summary>
+      <div class="inbox-head"><span>展示近七天到访及未来的预约状态。保持网页打开，到访前 30 分钟提醒。</span>
+        <button class="btn btn-sm btn-ghost" id="readAll">全部已读</button></div>
+      <div id="messages"></div>
+    </details>
     <div class="stat-grid" id="homeStats"></div>
     <p class="hint" id="homeStatus" role="status"></p>
 
@@ -136,7 +149,10 @@
     <div class="panel">
       <div class="result-head">
         <h3 class="panel-title">查询结果 <span class="count" id="unitCount">0</span></h3>
-        <span class="algo-hint" id="unitAlgoHint"></span>
+        <div class="result-tools"><span class="algo-hint" id="unitAlgoHint"></span>
+        <label class="check"><input id="onePerLayout" type="checkbox"> 每种户型看一套</label>
+        <button class="btn btn-sm btn-ghost" id="saleOnly">只看在售</button>
+        <button class="btn btn-sm btn-ghost" id="editFilter">修改筛选</button></div>
       </div>
       <div id="unitList" class="unit-grid"></div>
       <div class="pager" id="unitPager"></div>
@@ -148,6 +164,10 @@
     <div class="section-head">
       <h2>在线选房</h2>
       <p>按楼栋与楼层查看房源去化情况，绿色为可选房源，灰色为已售或锁定。</p>
+    </div>
+    <div class="panel intentions">
+      <h3 class="panel-title">我的意向房源</h3>
+      <div id="intentList"></div>
     </div>
     <div class="panel">
       <div class="pick-toolbar">
@@ -245,6 +265,7 @@
   <section class="view" id="view-appointment">
     <div class="section-head">
       <h2>预约看房</h2>
+      <button class="btn btn-ghost btn-sm" id="backToListing" hidden>返回选房</button>
       <p>在线预约实地看房，提交后由置业顾问确认，状态变更会同步到你的预约记录。</p>
     </div>
 

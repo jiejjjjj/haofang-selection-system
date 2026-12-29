@@ -2,8 +2,8 @@ import { catalogApi } from '../api/catalog.js';
 import { unitsApi } from '../api/units.js';
 import { renderPager } from '../components/pager.js';
 import { fillSelect, fillAlgoSelect } from '../components/select.js';
-import { clearCompareSelection, toggleCompare } from '../components/selection.js';
-import { showUnitDetail } from '../components/unit-detail.js';
+import { compareButton, toggleCompare, viewSelection } from '../components/selection.js';
+import { showUnitDetail, quickTourButton } from '../components/unit-detail.js';
 import { goto } from '../core/router.js';
 import { state } from '../core/store.js';
 import { quickAppoint } from './appointments.js';
@@ -15,9 +15,19 @@ const { $, el } = UI;
 let catalogVersion = 0;
 let searchVersion = 0;
 
+export function showAvailable(layout) {
+  state.availableLayout = layout;
+  goto('projects');
+}
+
+function seeResults() {
+  if (state.currentView==='projects') $('#unitCount').closest('.panel').scrollIntoView({block:'start'});
+}
+
 export async function renderProjects() {
   if (!state.meta) return;
   const version = ++catalogVersion;
+  clearResults();
   try {
     const projects = await catalogApi.projects();
     if (version !== catalogVersion) return;
@@ -57,8 +67,20 @@ export async function renderProjects() {
     fillAlgoSelect($('#fAlgorithm'));
     if (!$('#rankAlgo').options.length) fillAlgoSelect($('#rankAlgo'));
 
+    const target=state.availableLayout;
+    if(target){
+      state.availableLayout=null;
+      $('#fProject').value=target.project_id;
+      $('#fStatus').value='在售';
+      $('#onePerLayout').checked=false;
+      for(const id of ['fBuilding','fOrientation','fBedrooms','fPriceMin','fPriceMax','fAreaMin','fAreaMax','fKeyword']) $('#'+id).value='';
+      await onProjectChange(1,target.id);
+      seeResults();
+      return;
+    }
     const sameProject = state.unitQuery.project_id === $('#fProject').value;
     await onProjectChange(sameProject ? state.unitQuery.page : 1);
+    if(state.currentView==='projects' && state.listPosition) window.scrollTo({top:state.listPosition,behavior:'instant'});
   } catch (e) {
     if (version === catalogVersion) UI.toast(e.message, true);
   }
@@ -71,7 +93,7 @@ function clearResults() {
   $('#unitList').replaceChildren(UI.loading());
 }
 
-async function onProjectChange(page = 1) {
+async function onProjectChange(page = 1, desiredLayout) {
   const version = ++catalogVersion;
   ++searchVersion;
   const pid = $('#fProject').value;
@@ -86,6 +108,7 @@ async function onProjectChange(page = 1) {
     state.buildings = blds;
     fillSelect(building, blds.map((b) => ({ v: b.id, t: `${b.name}（${b.floors}层，在售${b.unit_available}）` })), '全部楼栋');
     fillSelect(layout, lays.map((l) => ({ v: l.id, t: l.name })), '全部户型');
+    if(desiredLayout) layout.value=desiredLayout;
     building.disabled = layout.disabled = false;
     await doSearch(page);
   } catch (e) {
@@ -110,6 +133,7 @@ function collectQuery() {
     area_min: $('#fAreaMin').value,
     area_max: $('#fAreaMax').value,
     status: $('#fStatus').value,
+    distinct_layout: $('#onePerLayout').checked ? '1' : undefined,
     keyword: $('#fKeyword').value,
     sort_by: $('#fSortBy').value,
     order: $('#fOrder').value,
@@ -128,15 +152,16 @@ async function doSearch(page) {
   try {
     const res = await unitsApi.units(q);
     if (version !== searchVersion) return;
-    $('#unitCount').textContent = `${res.total} 套`;
+    $('#unitCount').textContent = q.distinct_layout ? `${res.total} 种户型` : `${res.total} 套`;
     $('#unitAlgoHint').textContent = `排序算法：${res.algorithm_label}`;
     list.innerHTML = '';
     if (!res.items.length) {
-      list.appendChild(UI.empty('没有符合条件的房源，请放宽筛选条件'));
+      list.append(UI.empty('没有符合条件的房源，请放宽筛选条件'),
+        el('button',{class:'btn btn-ghost',text:'清除筛选',onclick:()=>$('#btnReset').click()}));
     } else {
       res.items.forEach((it) => list.appendChild(unitCard(it)));
     }
-    renderPager(res, doSearch);
+    renderPager(res, page=>doSearch(page).then(seeResults));
   } catch (e) {
     if (version !== searchVersion) return;
     list.innerHTML = '';
@@ -147,11 +172,12 @@ async function doSearch(page) {
 function unitCard(it) {
   const u = it.unit, l = it.layout;
   const picked = state.compareIds.indexOf(l.id) >= 0;
-  const card = el('div', { class: 'unit-card' + (picked ? ' picked' : '') });
+  const card = el('div', { 'data-layout':l.id, class: 'unit-card' + (picked ? ' picked' : '') });
   if (state.compareMode) {
     card.appendChild(el('input', {
       type: 'checkbox', class: 'uc-check', checked: picked,
-      onchange: (e) => toggleCompare(l.id, e.target.checked),
+      'aria-label':'对比 '+l.name,
+      onchange: (e) => { if(!toggleCompare(l.id, e.target.checked)) e.target.checked=false; },
     }));
   }
   card.appendChild(el('div', { class: 'uc-head' }, [
@@ -180,9 +206,18 @@ function unitCard(it) {
     el('span', { class: 'tag ' + (u.status === '在售' ? '' : 'gray'), text: u.status }),
     ...(l.features || []).slice(0, 2).map((f) => el('span', { class: 'tag blue', text: f })),
   ]));
+  if(it.matching_units) card.appendChild(el('button',{class:'matching',text:'同户型符合筛选 '+it.matching_units+' 套 ›',onclick:()=>{
+    $('#fLayout').value=l.id;
+    $('#onePerLayout').checked=false;
+    doSearch(1).then(seeResults);
+  }}));
   card.appendChild(el('div', { class: 'uc-foot' }, [
     el('button', { class: 'btn btn-ghost', text: '详情', onclick: () => showUnitDetail(u.id) }),
-    el('button', { class: 'btn btn-primary', text: '预约看房', onclick: () => quickAppoint(u.id) }),
+    quickTourButton(u),
+    ...(!state.compareMode ? [compareButton(l.id)] : []),
+    u.status==='在售' && !u.sold
+      ? el('button', { class: 'btn btn-primary', text: '预约看房', onclick: () => quickAppoint(u.id) })
+      : el('button', { class:'btn btn-ghost', text:u.status,disabled:true }),
   ]));
   return card;
 }
@@ -191,18 +226,22 @@ function unitCard(it) {
 export function bindUnits() {
   // 房源筛选
   $('#fProject').addEventListener('change', async () => { await onProjectChange(); });
-  $('#btnSearch').addEventListener('click', () => doSearch(1));
+  $('#btnSearch').addEventListener('click', () => doSearch(1).then(seeResults));
+  $('#editFilter').onclick=()=>$('#unitFilter').closest('.panel').scrollIntoView({block:'start'});
+  $('#onePerLayout').onchange=()=>doSearch(1).then(seeResults);
+  $('#saleOnly').onclick=()=>{ $('#fStatus').value='在售';doSearch(1).then(seeResults); };
   $('#btnReset').addEventListener('click', async () => {
     ['fProject', 'fBuilding', 'fLayout', 'fOrientation', 'fBedrooms', 'fPriceMin', 'fPriceMax',
       'fAreaMin', 'fAreaMax', 'fStatus', 'fKeyword'].forEach((id) => { $('#' + id).value = ''; });
+    $('#onePerLayout').checked=false;
     $('#fSortBy').value = 'score'; $('#fOrder').value = 'desc'; $('#fAlgorithm').value = 'quick';
     await onProjectChange();
   });
   $('#fCompareMode').addEventListener('change', (e) => {
     state.compareMode = e.target.checked;
-    clearCompareSelection();
+    // 勾选模式与快捷按钮共享同一份户型选择。
     doSearch(state.unitQuery.page || 1);
   });
-  $('#btnGoCompare').addEventListener('click', () => { goto('compare'); });
-  $('#fKeyword').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(1); });
+  $('#btnGoCompare').addEventListener('click', viewSelection);
+  $('#fKeyword').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(1).then(seeResults); });
 }

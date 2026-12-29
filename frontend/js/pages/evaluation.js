@@ -1,3 +1,6 @@
+import { showAvailable } from './units.js';
+import { compareButton } from '../components/selection.js';
+import { tourButton } from '../tour/entry.js';
 import { catalogApi } from '../api/catalog.js';
 import { evaluationApi } from '../api/evaluation.js';
 import { fillSelect } from '../components/select.js';
@@ -50,7 +53,7 @@ async function loadEvLayouts(loadCurrent = false) {
     }, [
       el('div', { class: 'lp-name', text: l.name }),
       el('div', { class: 'lp-meta' }, [
-        el('span', { text: `${l.building_area}㎡ · ${l.bedrooms}室${l.bathrooms}卫 · ${l.orientation}向` }),
+        el('span', { text: `${state.projects.find(p=>p.id===l.project_id)?.name.replace('好房子·','') || ''} · ${l.bedrooms}室${l.bathrooms}卫 · ${l.orientation}向` }),
         el('span', { class: 'lp-score', style: `color:${l.grade_color}`, text: `${l.score}分` }),
       ]),
     ]));
@@ -95,11 +98,14 @@ function buildEvResult(box, r) {
     el('div', { class: 'ev-head-info' }, [
       el('h3', { text: l.name }),
       el('div', { class: 'meta', html: `建筑面积 <b>${l.building_area}</b>㎡　套内 <b>${l.inner_area}</b>㎡　得房率 <b>${(l.inner_area / l.building_area * 100).toFixed(1)}%</b>` }),
-      el('div', { class: 'meta', html: `${l.bedrooms}室${l.living_rooms}厅${l.bathrooms}卫　|　主朝向 ${l.orientation}　|　面宽 ${l.width}m　进深 ${l.depth}m` }),
+      el('div', { class: 'meta', html: `${l.bedrooms}室${l.living_rooms}厅${l.bathrooms}卫　|　主朝向 ${l.orientation}　|　面宽 ${l.width}m　进深 ${l.depth.toFixed(2)}m` }),
       el('div', { class: 'pc-tags', style: 'margin-top:6px' }, (l.features || []).map((f) => el('span', { class: 'tag', text: f }))),
     ]),
   ]));
-  box.appendChild(floorPlan(l));
+  box.append(el('div',{class:'view-actions'},[
+    tourButton(l), compareButton(l.id),
+    el('button',{class:'btn btn-ghost',text:'查看在售房源',onclick:()=>showAvailable(l)}),
+  ]),floorPlan(l));
 
   box.appendChild(el('h3', { class: 'panel-title mt', text: '六维度评分明细' }));
   const dl = el('div', { class: 'ev-dim-list' });

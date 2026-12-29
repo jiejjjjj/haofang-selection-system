@@ -140,7 +140,9 @@ async function run() {
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(url, { waitUntil: 'networkidle' });
     const mode = process.argv[2];
-    if (mode) await require('./verify_catalog.cjs')(page, mode, output);
+    if (mode === 'journey') await require('./verify_journey.cjs')(page, output);
+    else if (mode === 'viewing') await require('./verify_viewing.cjs')(page, output);
+    else if (mode) await require('./verify_catalog.cjs')(page, mode, output);
     else await flow(page);
     assert.deepEqual(errors, []);
     record('PASS ' + (mode || 'system'));

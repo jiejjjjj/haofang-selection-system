@@ -28,6 +28,7 @@ def units(service, params, query, body):
         sort_by=choice(query, "sort_by", "score", SORT_FIELDS),
         order=choice(query, "order", "desc", ("asc", "desc")),
         algorithm=choice(query, "algorithm", C.DEFAULT_SORT_ALGORITHM, ALGORITHM_LABELS),
+        distinct_layout=choice(query, "distinct_layout", "0", ("0", "1")) == "1",
         page=positive(query, "page", 1),
         page_size=positive(query, "page_size", C.PAGE_SIZE),
     )
@@ -39,7 +40,21 @@ def unit_detail(service, params, query, body):
     return ok(d) if d else fail("房源不存在", 404)
 
 
+def intentions(service, params, query, body):
+    return ok(service.unit.intentions())
+
+
+def set_intention(selected):
+    def handler(service, params, query, body):
+        result = service.unit.set_intent(params["uid"], selected)
+        return fail(result["error"]) if "error" in result else ok(result)
+    return handler
+
+
 ROUTES = [
+    ("GET", r"/api/intentions", intentions),
+    ("PUT", r"/api/intentions/(?P<uid>[\w\-]+)", set_intention(True)),
+    ("DELETE", r"/api/intentions/(?P<uid>[\w\-]+)", set_intention(False)),
     ("GET", r"/api/units", units),
     ("GET", r"/api/units/(?P<uid>[\w\-]+)", unit_detail),
 ]

@@ -26,7 +26,12 @@ class EvaluationService:
         u = self.repo.units.find(unit_id)
         if u is None:
             return {"error": "房源不存在"}
-        r = self.evaluate_layout(u.layout_id, weights)
+        lay = self.repo.layouts.find(u.layout_id)
+        if lay is None:
+            return {"error": "户型不存在"}
+        lay = lay.oriented(u.orientation)
+        r = LayoutEvaluator(weights).evaluate(lay)
+        r["layout"] = lay.to_dict()
         r["unit"] = u.to_dict()
         return r
 

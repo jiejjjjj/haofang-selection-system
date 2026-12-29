@@ -1,5 +1,5 @@
 import { favoritesApi } from '../api/favorites.js';
-import { showUnitDetail } from '../components/unit-detail.js';
+import { quickTourButton, showUnitDetail } from '../components/unit-detail.js';
 import { quickAppoint } from './appointments.js';
 import { UI } from '../ui.js';
 
@@ -22,7 +22,7 @@ export async function renderFavorites() {
       card.appendChild(el('div', { class: 'uc-head' }, [
         el('div', { class: 'uc-title' }, [
           `${u.building_name} ${u.floor}层 ${u.room_no}室`,
-          el('span', { class: 'sub', text: l.name }),
+          el('span', { class: 'sub', text: (d.project?.name || '') + ' · ' + l.name }),
         ]),
         el('div', { class: 'uc-score', style: `background:${r.color}` }, [
           el('div', { class: 'n', text: r.total }),
@@ -39,6 +39,7 @@ export async function renderFavorites() {
       if (!canBook) card.appendChild(el('div', { class: 'uc-unavail', text: reason }));
       card.appendChild(el('div', { class: 'uc-foot' }, [
         el('button', { class: 'btn btn-ghost', text: '详情', onclick: () => showUnitDetail(u.id) }),
+        quickTourButton(u),
         canBook
           ? el('button', { class: 'btn btn-primary', text: '预约看房', onclick: () => quickAppoint(u.id) })
           : el('button', { class: 'btn btn-primary', text: '暂不可预约', disabled: 'disabled', title: reason }),
