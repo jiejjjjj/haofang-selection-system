@@ -1,4 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
+import { viewpoint, direction } from './position.js';
 import { UI } from '../ui.js';
 import { area, roomName } from './plan.js';
 import { buildScene, disposeScene, finishes } from './scene.js';
@@ -6,13 +7,17 @@ import { buildScene, disposeScene, finishes } from './scene.js';
 const { el } = UI;
 const clamp = (n, min, max) => Math.max(min, Math.min(n, max));
 
-export function openTour(layout) {
+export function openTour(layout, unit = null, actions = {}) {
+  const view = viewpoint(layout, unit);
   const renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
   const canvas = renderer.domElement;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.65));
   const dialog = el('dialog', { class: 'tour', 'aria-label': '三维户型看房' });
   const stage = el('div', { class: 'tour-stage' }, canvas);
-  const title = el('strong', { text: layout.name });
+  const title = el('strong', {
+    text: unit ? unit.building_name + ' ' + unit.room_no + '室 · ' + layout.name : layout.name,
+  });
+  const compass = el('div', { class: 'tour-compass' });
   const info = el('span');
   const hint = el('div', { class: 'tour-hint' });
   const map = el('div', { class: 'tour-map', 'aria-label': '房间导航' });
@@ -41,13 +46,33 @@ export function openTour(layout) {
   ]);
   const close = button('关闭', () => dialog.close());
   const header = el('header', {}, [el('div', {}, [title, info]), close]);
-  const controls = el('div', { class: 'tour-tools' }, [choose, home, style, clock]);
+  const balcony = layout.rooms.findIndex((r, i) => roomName(layout, i) === '阳台');
+  const outlook = button('阳台看景', () => select(balcony));
+  const controls = el('div', { class: 'tour-tools' }, [choose, home, outlook, style, clock]);
+  if (actions.details)
+    controls.append(
+      button('查看详情', () => {
+        dialog.close();
+        actions.details();
+      }),
+    );
+  if (actions.book)
+    controls.append(
+      button(
+        '预约看房',
+        () => {
+          dialog.close();
+          actions.book();
+        },
+        { class: 'tour-book' },
+      ),
+    );
   const zoom = el('div', { class: 'tour-zoom' }, [
     button('＋', () => scale(0.87), { 'aria-label': '放大' }),
     button('−', () => scale(1.15), { 'aria-label': '缩小' }),
     button('复位', () => select(index)),
   ]);
-  stage.append(map, hint, zoom);
+  stage.append(map, hint, zoom, compass);
   dialog.append(header, controls, stage);
   document.body.append(dialog);
   const { width: w, depth: d, rooms } = layout;
@@ -74,7 +99,7 @@ export function openTour(layout) {
   map.append(pointer);
 
   const orbit = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 120);
-  const eye = new T.PerspectiveCamera(78, 1, 0.035, 90);
+  const eye = new T.PerspectiveCamera(78, 1, 0.035, 850);
   let index = -1,
     yaw,
     pitch,
@@ -90,17 +115,18 @@ export function openTour(layout) {
     home.hidden = map.hidden = i < 0;
     distance = 1;
     const r = rooms[i];
-    yaw = i < 0 ? 0.26 : r.name === '过道' ? Math.PI / 2 : r.y < 0.01 ? Math.PI : 0;
-    if (r && r.name !== '过道' && r.name !== '阳台') {
-      // 斜向窗角，可同时观察进深与开间。
-      const side = r.x + r.w / 2 < w / 2 ? -1 : 1;
-      yaw += side * (r.y < 0.01 ? -1 : 1) * 0.57;
-    }
-    pitch = i < 0 ? 1.08 : -0.16;
+    yaw = i < 0 ? 0.26 : view.roomAngles[i];
+    outlook.hidden = balcony < 0 || i === balcony;
+    pitch = i < 0 ? 1.08 : i === balcony ? -0.105 - Math.min(0.56, view.elevation / 140) : -0.13;
+    const context = unit
+      ? unit.floor + '层 · ' + unit.orientation + '向 · ' + view.name + '示意'
+      : '6 层示例 · ' + view.name + '示意';
     info.textContent =
-      i < 0
+      context +
+      '  |  ' +
+      (i < 0
         ? '整套鸟瞰 · 套内 ' + layout.inner_area + ' ㎡'
-        : roomName(layout, i) + ' · ' + area(r) + ' · 360° 环视';
+        : roomName(layout, i) + ' · ' + area(r) + ' · 360° 环视');
     hint.textContent = i < 0 ? '拖动旋转 · 滚轮缩放 · 点击房间进入全景' : '拖动环视 · 点击小地图切换房间';
     tiles.forEach((t, j) => t.classList.toggle('current', j === i));
     if (r) {
@@ -113,7 +139,7 @@ export function openTour(layout) {
   // 房间切换只移动相机，切换视图或材质时才重建场景。
   function rebuild() {
     disposeScene(scene);
-    scene = buildScene(layout, style.value, night, index >= 0);
+    scene = buildScene(layout, style.value, night, index >= 0, view);
     draw();
   }
   function scale(ratio) {
@@ -128,6 +154,8 @@ export function openTour(layout) {
         H = stage.clientHeight;
       if (!W || !H) return;
       const aspect = W / H;
+      compass.textContent =
+        index < 0 ? '主朝向 ' + view.orientation : '视线朝' + direction(yaw + view.rotation);
       if (index >= 0) {
         const r = rooms[index];
         eye.position.set(r.x + r.w / 2 - w / 2, 1.53, d / 2 - r.y - r.h / 2);

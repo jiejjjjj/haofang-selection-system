@@ -1,6 +1,6 @@
 import { evaluationApi } from '../api/evaluation.js';
 import { fillSelect } from '../components/select.js';
-import { showUnitDetail } from '../components/unit-detail.js';
+import { quickTourButton, showUnitDetail } from '../components/unit-detail.js';
 import { buildAdvisorWeightSliders, formatWeightPct } from '../components/weights.js';
 import { state } from '../core/store.js';
 import { quickAppoint } from './appointments.js';
@@ -117,6 +117,7 @@ async function runAdvisor() {
         el('div', { class: 'rec-score-big', text: it.score }),
         el('div', { class: 'lab', text: '推荐得分' }),
         el('button', { class: 'btn btn-sm btn-primary', text: '查看房源', onclick: () => showUnitDetail(u.id) }),
+        quickTourButton(u),
         el('button', { class: 'btn btn-sm btn-ghost', text: '预约', onclick: () => quickAppoint(u.id) }),
       ]));
       list.appendChild(item);

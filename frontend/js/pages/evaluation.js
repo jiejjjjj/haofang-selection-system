@@ -1,3 +1,5 @@
+import { showAvailable } from './units.js';
+import { compareButton } from '../components/selection.js';
 import { tourButton } from '../tour/entry.js';
 import { catalogApi } from '../api/catalog.js';
 import { evaluationApi } from '../api/evaluation.js';
@@ -51,7 +53,7 @@ async function loadEvLayouts(loadCurrent = false) {
     }, [
       el('div', { class: 'lp-name', text: l.name }),
       el('div', { class: 'lp-meta' }, [
-        el('span', { text: `${l.building_area}㎡ · ${l.bedrooms}室${l.bathrooms}卫 · ${l.orientation}向` }),
+        el('span', { text: `${state.projects.find(p=>p.id===l.project_id)?.name.replace('好房子·','') || ''} · ${l.bedrooms}室${l.bathrooms}卫 · ${l.orientation}向` }),
         el('span', { class: 'lp-score', style: `color:${l.grade_color}`, text: `${l.score}分` }),
       ]),
     ]));
@@ -100,7 +102,10 @@ function buildEvResult(box, r) {
       el('div', { class: 'pc-tags', style: 'margin-top:6px' }, (l.features || []).map((f) => el('span', { class: 'tag', text: f }))),
     ]),
   ]));
-  box.append(tourButton(l), floorPlan(l));
+  box.append(el('div',{class:'view-actions'},[
+    tourButton(l), compareButton(l.id),
+    el('button',{class:'btn btn-ghost',text:'查看在售房源',onclick:()=>showAvailable(l)}),
+  ]),floorPlan(l));
 
   box.appendChild(el('h3', { class: 'panel-title mt', text: '六维度评分明细' }));
   const dl = el('div', { class: 'ev-dim-list' });

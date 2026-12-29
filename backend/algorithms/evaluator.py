@@ -11,7 +11,7 @@
 
 六个维度：
     1. 采光条件 daylight       —— 外窗数量与南向面宽
-    2. 通风效果 ventilation    —— 南北通透性、进深面宽比、双面开窗
+    2. 通风效果 ventilation    —— 对侧开窗、进深面宽比、双面开窗
     3. 空间动线 circulation    —— 动静分区、过道占比、门厅完整性
     4. 面积得房率 efficiency   —— 套内/建筑面积比
     5. 功能完备度 functionality—— 卧室数、双卫、独立餐厅、阳台数
@@ -20,6 +20,7 @@
 规则可动态调整：权重由 config.DEFAULT_RULE_WEIGHTS 给出，
 调用方可通过 weights 参数覆盖，实现"评估规则代码可动态调整权重"。
 """
+from math import cos, sin, pi
 from typing import Any, Dict, List, Optional, Tuple
 
 from backend import config as C
@@ -111,11 +112,32 @@ def grade_of(score: float) -> Tuple[str, str]:
 
 
 # =================================================================== 各维度评分
+def _south_ratio(layout: Layout) -> float:
+    """与三维场景一致，以客厅阳台朝外的法线为主朝向，按南向投影估算开窗面宽。"""
+    occupied = ("客厅", "主卧", "次卧", "书房")
+    rooms = layout.rooms
+    balcony = next((r for r in rooms if r.name == "阳台" and 0 <= r.access < len(rooms)
+                    and rooms[r.access].name == "客厅"), None)
+    headings = ("北", "东北", "东", "东南", "南", "西南", "西", "西北")
+    axes = {"N": 0, "E": pi / 2, "S": pi, "W": -pi / 2}
+    if not balcony or balcony.door_dir not in axes or layout.orientation not in headings:
+        width = sum(r.w for r in rooms if r.name in occupied and r.y <= 0.01)
+        return width / layout.width if layout.width else 0.0
+    rotation = headings.index(layout.orientation) * pi / 4 - (axes[balcony.door_dir] + pi)
+    projected = abs(cos(rotation)) * layout.width + abs(sin(rotation)) * layout.depth
+    width = sum(
+        (r.w if side in "NS" else r.h) * max(0, -cos(rotation + axes[side]))
+        for r in rooms if r.name in occupied or r is balcony
+        for side in r.facades if side in axes
+    )
+    return min(1.0, width / projected) if projected else 0.0
+
+
 def score_daylight(layout: Layout) -> Tuple[float, str]:
     """采光条件。
 
     规则：
-    - 外窗总数越多越好（12 个封顶）；
+    - 外窗总数越多越好（8 个封顶）；
     - 南向面宽占户型面宽比例越高越好；
     - 灶卫无窗（暗厨暗卫）扣分。
     """
@@ -123,12 +145,7 @@ def score_daylight(layout: Layout) -> Tuple[float, str]:
     # 外窗数量：<3 扇很难保证基本采光，8 扇以上基本满分
     s_win = _lerp_score(windows, 2, 8, 25, 100)
 
-    # 南向面宽：客厅/主卧朝南侧的宽度总和 / 户型总面宽
-    south_width = sum(
-        r.w for r in layout.rooms if r.name in ("客厅", "主卧", "次卧", "书房")
-        and r.y <= 0.01  # 户型图底边为南侧
-    )
-    ratio = south_width / layout.width if layout.width > 0 else 0.0
+    ratio = _south_ratio(layout)
     s_south = _lerp_score(ratio, 0.20, 0.70, 40, 100)
 
     # 暗房间惩罚：厨房、卫生间没有外窗
@@ -137,7 +154,7 @@ def score_daylight(layout: Layout) -> Tuple[float, str]:
 
     score = _clamp(0.55 * s_win + 0.45 * s_south - penalty)
     reason = (
-        f"全屋外窗 {windows} 扇，南向可采光面宽占比 {ratio:.0%}，"
+        f"全屋外窗 {windows} 扇，南向采光面宽估计占比 {ratio:.0%}，"
         + (f"存在 {len(dark)} 处暗房间需扣分。" if dark else "无暗厨暗卫。")
     )
     return round(score, 1), reason
@@ -147,11 +164,11 @@ def score_ventilation(layout: Layout) -> Tuple[float, str]:
     """通风效果。
 
     规则：
-    - 南北通透（既有南侧外窗又有北侧外窗）显著加分；
+    - 对侧开窗显著加分；
     - 进深面宽比过大不利于穿堂风，比值越小越好；
     - 双面开窗房间数量影响整体换气能力。
 
-    判定依据：房间矩形贴哪条边，就认为该房间在该侧可能有外窗。
+    优先使用明确的外窗边。旧图纸根据房间贴边估计外窗。
     以 y 接近 0 为南侧，y + h 接近 depth 为北侧。
     """
     eps = 0.01
@@ -166,8 +183,13 @@ def score_ventilation(layout: Layout) -> Tuple[float, str]:
     east_w = sum(r.windows for r in layout.rooms if abs((r.x + r.w) - layout.width) <= 0.6)
     west_w = sum(r.windows for r in layout.rooms if r.x <= eps)
 
-    # 通透性：南北两侧都有外窗即为通透
-    if south_w > 0 and north_w > 0:
+    exact = any(r.facades for r in layout.rooms)
+    if exact:
+        south_w, north_w, east_w, west_w = (
+            sum(side in r.facades for r in layout.rooms) for side in "SNEW"
+        )
+    opposite = (south_w and north_w) or (exact and east_w and west_w)
+    if opposite:
         s_through = 100.0
     elif (south_w > 0 and (east_w > 0 or west_w > 0)) or (north_w > 0 and (east_w > 0 or west_w > 0)):
         s_through = _lerp_score(south_w + north_w + east_w + west_w, 2, 6, 55, 88)
@@ -183,6 +205,9 @@ def score_ventilation(layout: Layout) -> Tuple[float, str]:
     for r in layout.rooms:
         if r.windows <= 0:
             continue
+        if exact:
+            facing += int(len(r.facades) >= 2)
+            continue
         sides = 0
         if r.y <= eps:
             sides += 1
@@ -197,7 +222,7 @@ def score_ventilation(layout: Layout) -> Tuple[float, str]:
     s_facing = _lerp_score(facing, 0, 3, 50, 100)
 
     score = _clamp(0.45 * s_through + 0.33 * s_dpr + 0.22 * s_facing)
-    through_txt = "南北通透" if (south_w > 0 and north_w > 0) else "非南北通透"
+    through_txt = "对侧有外窗" if opposite else "缺少对侧外窗"
     reason = (
         f"{through_txt}，进深面宽比 {dpr:.2f}，"
         f"共有 {facing} 个房间实现双向采光通风。"

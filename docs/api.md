@@ -46,6 +46,8 @@
 
 ## 房源与推荐
 
+- `distinct_layout` 默认为 0。传 1 时先筛选、排序，再按 layout_id 取第一套并统计 matching_units，最后分页。total 表示符合条件的户型数。
+- 列表、房源详情、单套评估与推荐采用房源自身的 orientation。户型评估和户型对比采用户型默认朝向。rooms 中 access 为相邻房间的数组下标，-1 表示入户，-2 表示未配置。facades 按图纸的上、右、下、左用 N、E、S、W 记录开窗侧。
 - 示例 `GET /api/units?project_id=P001&page=2&page_size=7&sort_by=price&order=asc`。page 和 page_size 均为最多十位的正整数，默认 1、12。超出末页返回空 items。支持 project_id、building_id、layout_id、status、orientation、bedrooms 和 keyword。
 - price_min、price_max 使用万元，area_min、area_max 使用平方米。下限不能大于上限。sort_by 允许 score、price、unit_price、area、floor、bedrooms、efficiency，order 允许 asc 或 desc，默认 score 降序。algorithm 允许 quick、heap、merge、bubble、insertion、tim。
 - profile 可包含 family、budget_min、budget_max、prefer_orientation、floor_pref、min_bedrooms 和 weights。预算使用万元，房间数为非负整数。维度标识从 /meta 的 rules 获取。

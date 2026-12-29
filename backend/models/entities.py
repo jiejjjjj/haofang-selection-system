@@ -2,7 +2,7 @@
 
 全部使用 dataclass + 显式 to_dict / from_dict，便于 JSON 持久化与接口序列化。
 """
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, asdict, replace
 from typing import List, Optional, Dict, Any
 
 
@@ -64,7 +64,9 @@ class Room:
     x: float
     y: float
     windows: int = 0           # 外窗数量，直接影响采光与通风
-    door_dir: str = "S"        # 门开向：N/S/E/W
+    door_dir: str = "S"        # 门所在边
+    access: int = -2           # 通往的房间序号，-1 入户，-2 旧数据
+    facades: str = ""          # 开窗的外墙方向
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -113,6 +115,10 @@ class Layout:
         d = dict(d)
         d["rooms"] = [Room.from_dict(r) for r in d.get("rooms", [])]
         return Layout(**d)
+
+    def oriented(self, orientation: str) -> "Layout":
+        """房源朝向不应改变同户型的其他房源或楼盘默认图纸。"""
+        return replace(self, orientation=orientation or self.orientation)
 
     @property
     def efficiency(self) -> float:

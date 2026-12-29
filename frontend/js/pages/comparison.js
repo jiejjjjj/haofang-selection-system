@@ -1,3 +1,5 @@
+import { showAvailable } from './units.js';
+import { tourButton } from '../tour/entry.js';
 import { catalogApi } from '../api/catalog.js';
 import { evaluationApi } from '../api/evaluation.js';
 import {
@@ -65,6 +67,8 @@ export async function renderCompare() {
   if (state.compareIds.length >= 2) {
     syncCompareHash();
     await loadCompare();
+    if(state.jumpToReport && state.currentView==='compare') $('#compareResult').scrollIntoView();
+    state.jumpToReport=false;
   } else {
     ++compareVersion;
     invalidateCompareResult();
@@ -95,6 +99,7 @@ async function loadCompare() {
       el('th', { text: '对比项' }),
       ...res.layouts.map((l) => el('th', {}, [
         el('div', { text: l.name }),
+        el('button',{class:'btn btn-sm btn-ghost',text:'查看在售房源',onclick:()=>showAvailable(l)}),
         el('div', { style: `font-size:11px;font-weight:400;color:${l.grade_color}`, text: `在售 ${l.unit_available} 套，最低 ${l.price_min} 万` }),
       ])),
     ])]);
@@ -117,7 +122,7 @@ async function loadCompare() {
       ['主朝向', (l) => l.orientation + '向'],
       ['面宽 × 进深', (l) => `${l.width} × ${l.depth.toFixed(2)} m`],
       ['建筑面积区间总价', (l) => `${l.price_min} 万起`],
-      ['小区特色', (l) => (l.features || []).join('、') || '—'],
+      ['户型特色', (l) => (l.features || []).join('、') || '—'],
     ].forEach(([label, fn]) => {
       tb.appendChild(el('tr', {}, [
         el('td', { text: label }),
@@ -161,7 +166,7 @@ async function loadCompare() {
 
     // 户型图并排
     const planPanel = el('div', { class: 'panel' }, [el('h3', { class: 'panel-title', text: '户型图对照' })]);
-    const grid = el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px' });
+    const grid = el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px' });
     res.layouts.forEach((l) => {
       const r = res.reports.find((x) => x.layout_id === l.id);
       grid.appendChild(el('div', {}, [
@@ -169,7 +174,7 @@ async function loadCompare() {
           l.name,
           el('span', { style: `margin-left:6px;color:${r.color}`, text: `${r.total} 分` }),
         ]),
-        floorPlan(l, { maxWidth: 380 }),
+        tourButton(l), floorPlan(l, { maxWidth: 380 }),
       ]));
     });
     planPanel.appendChild(grid);

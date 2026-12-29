@@ -28,6 +28,7 @@ def units(service, params, query, body):
         sort_by=choice(query, "sort_by", "score", SORT_FIELDS),
         order=choice(query, "order", "desc", ("asc", "desc")),
         algorithm=choice(query, "algorithm", C.DEFAULT_SORT_ALGORITHM, ALGORITHM_LABELS),
+        distinct_layout=choice(query, "distinct_layout", "0", ("0", "1")) == "1",
         page=positive(query, "page", 1),
         page_size=positive(query, "page_size", C.PAGE_SIZE),
     )

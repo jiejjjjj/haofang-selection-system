@@ -1,4 +1,4 @@
-"""六套户型、旧版兼容、意向和提醒窗口。仅操作独立测试库。"""
+"""二十套户型、旧版兼容、意向和提醒窗口。仅操作独立测试库。"""
 import itertools
 import tempfile
 import unittest
@@ -32,21 +32,40 @@ class LayoutTests(unittest.TestCase):
                     dy = min(a.y+a.h, b.y+b.h) - max(a.y, b.y)
                     self.assertLessEqual(min(dx, dy), 1e-6, (a.name, b.name))
 
+    def test_twenty_distinct_plans(self):
+        data = build_seed_data()
+        layouts = data["layouts"]
+        self.assertEqual(len({l.name for l in layouts}), 20)
+        self.assertEqual(len({tuple((r.name, r.x, r.y, r.w, r.h) for r in l.rooms) for l in layouts}), 20)
+        self.assertEqual(len(data["units"]), 780)
+        self.assertEqual({l.id for l in layouts}, {u.layout_id for u in data["units"]})
+
     def test_room_access(self):
+        from backend.floorplans import shared
         for layout in build_seed_data()["layouts"]:
-            hall = next(r for r in layout.rooms if r.name == "过道")
-            living = next(r for r in layout.rooms if r.name == "客厅")
-            for r in layout.rooms:
-                if r is hall:
-                    continue
-                if r.name == "阳台":
-                    self.assertEqual(r.y, living.y)
-                    self.assertAlmostEqual(abs(r.x-living.x), r.w if r.x < living.x else living.w)
-                elif r.door_dir == "N":
-                    self.assertAlmostEqual(r.y+r.h, hall.y)
-                else:
-                    self.assertEqual(r.door_dir, "S")
-                    self.assertAlmostEqual(r.y, hall.y+hall.h)
+            rooms = layout.rooms
+            self.assertEqual(sum(r.access == -1 for r in rooms), 1)
+            for i, room in enumerate(rooms):
+                self.assertEqual(room.windows, len(room.facades))
+                seen = set()
+                while i != -1:
+                    self.assertNotIn(i, seen)
+                    seen.add(i)
+                    r = rooms[i]
+                    if r.access == -1:
+                        self.assertEqual(r.name, "玄关")
+                        break
+                    self.assertIn(r.access, range(len(rooms)))
+                    other = rooms[r.access]
+                    length, side = shared(r, other)
+                    self.assertGreaterEqual(length, .89)
+                    self.assertEqual(side, r.door_dir)
+                    if r.name == "阳台":
+                        self.assertIn(other.name, ("客厅", "厨房", "餐厅"))
+                    i = r.access
+            if layout.bathrooms == 2:
+                self.assertEqual(sum(r.name == "卫生间" and rooms[r.access].name == "主卧"
+                                     for r in rooms), 1)
 
     def test_legacy_template_only_adapts_on_read(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -75,6 +94,33 @@ class ViewingTests(unittest.TestCase):
         self.root = Path(temp.name)
         self.service = HaoFangService(Repository.at(self.root))
         self.service.seed()
+
+    def test_one_per_layout_is_sorted_before_pagination(self):
+        opts = dict(status="在售", sort_by="price", order="asc")
+        rows = self.service.list_units(**opts, page_size=1000)["items"]
+        grouped = {}
+        for row in rows:
+            grouped.setdefault(row["layout"]["id"], []).append(row["unit"]["id"])
+        results = []
+        for page in range(1, 4):
+            result = self.service.list_units(**opts, distinct_layout=True, page=page, page_size=7)
+            self.assertEqual(result["total"], 20)
+            results.extend((r["unit"]["id"], r["matching_units"]) for r in result["items"])
+        self.assertEqual(results, [(ids[0], len(ids)) for ids in grouped.values()])
+
+    def test_unit_scores_use_its_orientation_without_mutating_layout(self):
+        layouts = {l.id: l for l in self.service.repo.layouts.load_all()}
+        rows = self.service.list_units(page_size=1000)["items"]
+        row = next(r for r in rows if r["unit"]["orientation"] != layouts[r["layout"]["id"]].orientation)
+        unit = row["unit"]
+        detail = self.service.unit_detail(unit["id"])
+        report = self.service.evaluate_unit(unit["id"])
+        self.assertEqual(row["score"], report["total"])
+        self.assertEqual(detail["report"]["dimensions"], report["dimensions"])
+        self.assertIn("主朝向" + unit["orientation"], report["comment"])
+        self.assertEqual(detail["layout"]["orientation"], unit["orientation"])
+        self.assertNotEqual(self.service.evaluate_layout(unit["layout_id"])["layout"]["orientation"],
+                            unit["orientation"])
 
     def test_intention_persistence_no_lock_and_cancel(self):
         unit = self.service.unit

@@ -33,6 +33,10 @@ let unitOptionsPromise = null;
 let listSeq = 0;
 
 export function quickAppoint(uid) {
+  const source=state.currentView;
+  const back=$('#backToListing');
+  back.hidden=!['projects','pick','favorites','advisor'].includes(source);
+  back.onclick=()=>goto(source);
   pendingUnitId = uid || null;
   goto('appointment');
 }
@@ -77,6 +81,7 @@ async function applyPendingUnit() {
   const uid = pendingUnitId;
   pendingUnitId = null;
   const sel = $('#apUnit');
+  sel.value='';
   try {
     const d = await unitsApi.unitDetail(uid);
     const u = d.unit;

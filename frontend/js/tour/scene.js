@@ -1,4 +1,5 @@
 import * as T from '../../vendor/three.module.min.js';
+import { addLandscape } from './landscape.js';
 import { walls } from './plan.js';
 
 export const finishes = {
@@ -43,47 +44,7 @@ function flooring(tile, color) {
   return map;
 }
 
-// 合成窗外远景，仅作日夜氛围示意。
-function skyline(night) {
-  const map = texture(2048, 512, (c) => {
-    const sky = c.createLinearGradient(0, 0, 0, 360);
-    sky.addColorStop(0, night ? '#101d3d' : '#6fb6e6');
-    sky.addColorStop(1, night ? '#58648c' : '#fffbdf');
-    c.fillStyle = sky;
-    c.fillRect(0, 0, 2048, 512);
-    for (let i = 0; i < 105; i++) {
-      c.fillStyle = night ? '#fffbdc' : '#ffffff38';
-      c.fillRect((i * 179) % 2048, (i * i * 7) % 215, night ? 2 : 50, 2);
-    }
-    for (let k = 0; k < 3; k++) {
-      c.fillStyle = (night ? ['#414965', '#303650', '#1e273f'] : ['#99bac9', '#719caa', '#56897f'])[k];
-      for (let x = 0; x < 2048; x++) {
-        const y =
-          234 + 15 * k + 6 * Math.sin(x * 0.012 + k) + 4 * Math.cos(x * 0.024) + 2 * Math.sin(x * 0.063);
-        c.fillRect(x, y, 1, 512 - y);
-      }
-    }
-    for (let i = 0; i < 55; i++) {
-      const x = i * 39,
-        y = 258 + ((i * 71) % 50);
-      c.fillStyle = night ? '#232b46' : '#d3dee0';
-      c.fillRect(x, y, 32, 512 - y);
-      for (let j = 0; j < 55; j++) {
-        c.fillStyle = night ? ((i + j) % 3 ? '#494a63' : '#ffcd80') : '#84a9b5';
-        c.fillRect(x + 4 + (j % 4) * 7, y + 7 + Math.floor(j / 4) * 10, 4, 5);
-      }
-    }
-  });
-  const sky = new T.Mesh(
-    new T.CylinderGeometry(38, 38, 74, 96, 1, true),
-    new T.MeshBasicMaterial({ map, side: T.BackSide }),
-  );
-  // 让远景地平线与所有固定观察点等高。
-  sky.position.y = 1.53;
-  return sky;
-}
-
-export function buildScene(layout, style, night, inside) {
+export function buildScene(layout, style, night, inside, view) {
   const scene = new T.Scene();
   const [plaster, wood, trim, tile, accent] = finishes[style];
   const H = inside ? 2.85 : 1.05;
@@ -138,7 +99,7 @@ export function buildScene(layout, style, night, inside) {
     }
   }
   box(0, -0.105, 0, layout.width + 0.18, 0.2, layout.depth + 0.18, edge);
-  for (const { vertical, at, start, end, kind } of walls(layout)) {
+  for (const { vertical, at, start, end, kind, panoramic } of walls(layout)) {
     const length = end - start;
     const bar = (a, b, low, high, thick, mat) => {
       const mid = start + (a + b) / 2;
@@ -164,7 +125,7 @@ export function buildScene(layout, style, night, inside) {
     }
     const window = kind === 'window';
     const glazed = window || kind === 'slider';
-    const bottom = window ? (inside ? 0.77 : 0.36) : 0;
+    const bottom = window ? (panoramic ? 0.08 : inside ? 0.77 : 0.36) : 0;
     const top = inside ? (glazed ? 2.42 : 2.18) : H;
     if (window) {
       full(0, bottom, 0.12, wall);
@@ -176,7 +137,11 @@ export function buildScene(layout, style, night, inside) {
     if (inside || glazed) full(top - 0.06, top, 0.15, casing);
     if (glazed) {
       full(bottom, bottom + 0.05, 0.12, frame);
-      bar(length / 2 - 0.02, length / 2 + 0.02, bottom, top, 0.065, frame);
+      if (panoramic && inside) {
+        full(1.06, 1.1, 0.085, frame);
+        for (const part of [1 / 3, 2 / 3])
+          bar(length * part - 0.016, length * part + 0.016, bottom, top, 0.058, frame);
+      } else bar(length / 2 - 0.02, length / 2 + 0.02, bottom, top, 0.065, frame);
       full(bottom, top, 0.012, glass);
     }
     if (kind === 'entry') {
@@ -193,11 +158,11 @@ export function buildScene(layout, style, night, inside) {
     new T.HemisphereLight(night ? 0xffebd8 : 0xfffaff, night ? 0x877895 : 0xe4ded0, night ? 1.05 : 2.15),
   );
   const sun = new T.DirectionalLight(night ? 0xffcf8e : 0xfff4e0, night ? 0.72 : 1.3);
-  sun.position.set(5, 9, 6);
+  sun.position.set(5, 9, 6).applyAxisAngle(new T.Vector3(0, 1, 0), view.rotation);
   scene.add(sun);
   if (inside) {
     scene.background = new T.Color(night ? '#101d3d' : '#6fb6e6');
-    scene.add(skyline(night));
+    addLandscape(scene, view, night);
   }
   return scene;
 }

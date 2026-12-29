@@ -149,7 +149,7 @@ class Advisor:
         need_bed = max(profile.min_bedrooms, C.FAMILY_MIN_BEDROOMS.get(profile.family, 1))
 
         # 户型质量分只算一次，避免重复评估
-        quality_cache: Dict[str, Dict[str, Any]] = {}
+        quality_cache = {}
         items: List[Dict[str, Any]] = []
 
         for u in units:
@@ -164,9 +164,11 @@ class Advisor:
             if profile.budget_max > 0 and u.total_price > profile.budget_max * 10000 * 1.5:
                 continue
 
-            if u.layout_id not in quality_cache:
-                quality_cache[u.layout_id] = self.evaluator.evaluate(layout)
-            q = quality_cache[u.layout_id]["total"]
+            layout = layout.oriented(u.orientation)
+            quality_key = (u.layout_id, u.orientation)
+            if quality_key not in quality_cache:
+                quality_cache[quality_key] = self.evaluator.evaluate(layout)
+            q = quality_cache[quality_key]["total"]
 
             total_floors = _floors(buildings.get(u.building_id))
 
@@ -207,7 +209,7 @@ class Advisor:
                 "layout": layout.to_dict(),
                 "project_id": u.project_id,
                 "quality": q,
-                "grade": quality_cache[u.layout_id]["grade"],
+                "grade": quality_cache[quality_key]["grade"],
                 "score": round(total, 1),
                 "dimensions": dims,
                 "match_reasons": match_reasons,

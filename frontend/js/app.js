@@ -1,3 +1,4 @@
+import { viewSelection, clearCompareSelection, syncCompareActions } from './components/selection.js';
 import { bindNotifications } from './components/notifications.js';
 import { systemApi } from './api/system.js';
 import { showUnitDetail } from './components/unit-detail.js';
@@ -39,6 +40,9 @@ function bindEvents() {
     b.addEventListener('click', () => goto(b.dataset.goto));
   });
 
+  $('#shortlistGo').onclick=viewSelection;
+  $('#shortlistClear').onclick=clearCompareSelection;
+  window.addEventListener('viewchange',syncCompareActions);
   bindNotifications();
   bindUnits();
   bindHome();

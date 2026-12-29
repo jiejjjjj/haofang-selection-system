@@ -4,13 +4,14 @@
 户型内部房间坐标遵循如下约定（用于评估引擎的采光/通风判定与前端 2D 绘制）：
 
 - 以户型图左下角为原点，x 向右、y 向上；
-- y ≈ 0 的边为南侧，y + h ≈ depth 的边为北侧；
-- x ≈ 0 为西侧，x + w ≈ width 为东侧。
+- N、E、S、W 分别代表图纸上、右、下、左；
+- 客厅阳台向外对应房源主朝向。
 """
 import random
 from typing import Any, Dict, List
 
 from backend import config as C
+from backend.floorplans import PLANS, arrange
 from backend.models.entities import (
     Appointment,
     Building,
@@ -25,71 +26,33 @@ BASE_TIME = 1767225600.0  # 2026-01-01 00:00:00 UTC，用作基准时间戳
 
 
 # =================================================================== 户型蓝图
-def _blueprint(code: str) -> Dict[str, Any]:
-    """返回若干套手绘的户型布局样板。
 
-    各样板按功能空间的顺序和尺寸计算房间坐标，
-    使采光、通风、动线三项算法都能得到有区分度的结果。
-    """
+# 保持原来的面积段、朝向与定价基准；每个楼栋使用独立空间布局。
+TYPES = {
+    "A": (89, 71.2, "南"), "B": (118, 101.5, "南"), "C": (68, 56.4, "东南"),
+    "D": (143, 124.6, "南"), "E": (105, 89.8, "东"), "F": (78, 63.4, "西北"),
+}
 
-    # 每段沿东西方向依次排布。南北两列由中间的横厅连接，
-    # 以实际套内面积反推北侧进深，避免缩放家具或房间产生缝隙。
-    # 格式为建筑面积、套内面积、朝向、南排进深、南排、北排。
-    plans = {
-        "A": (89, 71.2, "南", 3.35,
-              [("阳台", 1.1), ("客厅", 3.4), ("主卧", 3.2), ("书房", 2.3)],
-              [("厨房", 2.1), ("餐厅", 2.6), ("卫生间", 2.1), ("次卧", 3.2)]),
-        "B": (118, 101.5, "南", 4.3,
-              [("阳台", 1.4), ("客厅", 4.1), ("主卧", 3.3), ("次卧", 3.2)],
-              [("厨房", 1.9), ("餐厅", 2.4), ("卫生间", 1.45), ("卫生间", 1.45), ("书房", 2.1), ("次卧", 2.7)]),
-        "C": (68, 56.4, "东南", 3.7,
-              [("阳台", 1.0), ("客厅", 3.3), ("主卧", 3.1)],
-              [("厨房", 1.6), ("餐厅", 1.8), ("卫生间", 1.4), ("次卧", 2.6)]),
-        "D": (143, 124.6, "南", 4.4,
-              [("主卧", 3.9), ("次卧", 3.3), ("客厅", 4.6), ("阳台", 1.4)],
-              [("次卧", 3.0), ("书房", 2.4), ("卫生间", 1.6), ("卫生间", 1.6), ("餐厅", 2.5), ("厨房", 2.1)]),
-        "E": (105, 89.8, "东", 4.1,
-              [("主卧", 3.3), ("书房", 2.3), ("客厅", 3.8), ("阳台", 1.2)],
-              [("次卧", 2.9), ("卫生间", 1.6), ("卫生间", 1.6), ("餐厅", 2.5), ("厨房", 2.0)]),
-        "F": (78, 63.4, "西北", 3.6,
-              [("次卧", 2.7), ("卫生间", 1.4), ("厨房", 1.5), ("餐厅", 2.0)],
-              [("主卧", 3.1), ("客厅", 3.4), ("阳台", 1.1)]),
-    }
-    area, inner, orientation, south_h, south, north = plans[code]
-    width = round(sum(w for _, w in south), 2)
-    hall_h = 1.15
-    depth = round(inner / width, 5)
-    rooms = []
 
-    def row(parts, y, height, door):
-        x = 0
-        for name, w in parts:
-            # 两端转角房各在侧立面另开一扇窗。客厅正面为两扇。
-            windows = (2 if name == "客厅" else 1) + int(x == 0 or round(x + w, 2) == width)
-            rooms.append(Room(name, w, height, x, y, windows, door))
-            x = round(x + w, 2)
-        assert x == width
-
-    row(south, 0.0, south_h, "N")
-    row(north, round(south_h + hall_h, 5), round(depth - south_h - hall_h, 5), "S")
-    rooms.append(Room("过道", width, hall_h, 0, south_h, 0,
-                      "E" if any(r.name == "阳台" and r.x > 0 for r in rooms) else "W"))
-    # 沿用展示口径，书房计作一间可变卧室。
+def _blueprint(code: str, lid: str) -> Dict[str, Any]:
+    if PLANS[lid][0] != code:
+        raise ValueError(f"{lid} 与面积段 {code} 不匹配")
+    area, inner, orientation = TYPES[code]
+    title, width, depth, rooms = arrange(lid, inner)
     beds = sum(r.name in ("主卧", "次卧", "书房") for r in rooms)
     baths = sum(r.name == "卫生间" for r in rooms)
-    numerals = "零一两三四"
-    features = ["明厨明卫", "侧阳台", "南北开窗"]
-    if code in ("B", "D"):
-        features.append("大面宽")
-    return {
-        "name": f"{code}户型 · 建面约{area}㎡ {numerals[beds]}房两厅{numerals[baths]}卫",
-        "building_area": float(area), "inner_area": inner, "orientation": orientation,
-        "width": width, "depth": depth, "rooms": rooms, "features": features,
-        "bedrooms": beds, "living_rooms": 2, "bathrooms": baths,
-    }
+    balconies = sum(r.name == "阳台" for r in rooms)
+    features = [title, "双阳台" if balconies == 2 else "客厅连阳台", "独立玄关"]
+    if baths == 2:
+        features.append("主卧套卫")
+    if any(r.name == "书房" for r in rooms):
+        features.append("书房可作卧室")
+    return dict(name=f"{code}户型 · {title} · {area}㎡", building_area=float(area),
+                inner_area=inner, orientation=orientation, width=width, depth=depth,
+                bedrooms=beds, living_rooms=2, bathrooms=baths, rooms=rooms, features=features)
 
 
-# 仅匹配初版六套演示蓝图，读取时兼容旧数据，不覆盖自定义布局和历史业务文件。
+# 仅匹配两代内置演示蓝图，读取时兼容旧数据，不覆盖自定义布局和历史业务文件。
 _LEGACY_ROOMS = {
     "A": "9a808444e3ee1b20c9de2401cbac0c2e615561b57a2d0b4e52dba7dc448e725c",
     "B": "14ef81c9474312fb375aa2bcbcec2a658adac0b8e6c3e9430a982ff023bf061e",
@@ -100,21 +63,32 @@ _LEGACY_ROOMS = {
 }
 
 
+_TOUR_ROOMS = {
+    "A": "3ece15327951f5eb89140b83e0884b8f466dccfbe05d2701da311967a683d4d3",
+    "B": "421b0d027032736db02aafa7b99152b8af7c12109228fad82be368c297dea151",
+    "C": "123ba87fad44f6248653cf339888524aff6a37b7f437642493ef8299b213fbbb",
+    "D": "da056e3d5bd0ce4ac07cbd727b3cd469c9d22467a5546a9aa4f424e78d70a652",
+    "E": "a00a5460dcde129f2c84df505a48b69fa701dac49983150c1df65853c7d875c2",
+    "F": "fd63e9e5047994d740382216ae9f130d193af92667acceb122df8634ae86702b",
+}
+
+
 def adapt_demo_layout(layout: Layout):
+    """匹配两代演示数据的原始房间指纹，不写回用户数据。"""
     import hashlib
     import json
 
-    code = layout.name[:1]
-    if code not in _LEGACY_ROOMS or not layout.name.startswith(code + "户型"):
+    if layout.id not in PLANS or any(r.access != -2 for r in layout.rooms):
         return
-    if not all(room.door_dir == "S" for room in layout.rooms):
+    code = PLANS[layout.id][0]
+    if not layout.name.startswith(code + "户型") or (layout.building_area, layout.inner_area) != TYPES[code][:2]:
         return
-    raw = json.dumps([r.to_dict() for r in layout.rooms], sort_keys=True).encode()
-    if hashlib.sha256(raw).hexdigest() == _LEGACY_ROOMS[code]:
-        plan = _blueprint(code)
-        if layout.inner_area == plan["inner_area"] and layout.building_area == plan["building_area"]:
-            layout.rooms, layout.features = plan["rooms"], plan["features"]
-            layout.width, layout.depth = plan["width"], plan["depth"]
+    raw = [{k:v for k,v in r.to_dict().items() if k not in ("access", "facades")} for r in layout.rooms]
+    digest = hashlib.sha256(json.dumps(raw, sort_keys=True).encode()).hexdigest()
+    if digest in (_LEGACY_ROOMS[code], _TOUR_ROOMS[code]):
+        plan = _blueprint(code, layout.id)
+        for key in ("name", "rooms", "features", "width", "depth"):
+            setattr(layout, key, plan[key])
 
 
 BLUEPRINT_KEYS = ["A", "B", "C", "D", "E", "F"]
@@ -202,8 +176,8 @@ def build_seed_data(seed: int = 20261001) -> Dict[str, Any]:
 
             for ci, code in enumerate(codes):
                 layout_seq += 1
-                bp = _blueprint(code)
                 lid = f"L{layout_seq:03d}"
+                bp = _blueprint(code, lid)
                 building_layout_ids.append(lid)
 
                 # 朝向按户型蓝图 + 轮转微调，使同一户型的房源朝向略有差异
